@@ -47,10 +47,6 @@ node server.js
 
 Windows 也可双击 `start.bat`（会优先使用 `node\node.exe`，否则用 `node` 命令）。
 
-## 批处理脚本（.bat）用法
-
-仓库里有 4 个批处理脚本，作用各不相同：
-
 
 ## 配置 AI
 
@@ -119,7 +115,6 @@ liuzhou-nerves/
 ```powershell
 # 打包（PowerShell）
 ./make-package.ps1
-./make-package-lite.ps1
 ```
 
 ## 更新日志
