@@ -1,0 +1,33 @@
+/config.json
+/save.json
+/testkey.txt
+/config.json.*
+*.local.json
+
+# 多存档槽位 / 运行时数据
+/saves/
+/data/
+*.log
+out.log
+err.log
+
+# ===== 构建产物 =====
+/dist/
+/node/
+/node_modules/
+*.zip
+
+# ===== 字体 =====
+# Windows 系统字体（此目录下的 .ttf）不随仓库分发（版权原因）
+/public/fonts/*.ttf
+# Fandol Fang（.otf）为 GPLv3 + 字体例外，可随仓库分发；COPYING/README 一并保留
+# 若之后加入其它本地下载字体，注意确认许可
+# 说明：public/bg/ 背景图保留，发布前请确认你有权使用
+# 若背景图不再确定来源，取消下一行注释：
+# /public/bg/
+
+# ===== 编辑器 / 系统文件 =====
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
