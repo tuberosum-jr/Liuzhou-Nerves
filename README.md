@@ -98,7 +98,6 @@ liuzhou-nerves/
 ├─ reset.bat              # 清理存档（调用 /api/reset 或删除存档文件）
 ├─ make-testkey.js/.bat   # 生成测试密钥
 ├─ make-package.ps1       # 打包完整便携版（含 Node 运行时）
-├─ make-package-lite.ps1  # 打包精简版
 ├─ public/
 │  ├─ index.html          # 主界面（XP 风格）
 │  ├─ app.js              # 前端逻辑（窗口、处方、模板、菜单、向导）
