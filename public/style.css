@@ -1,0 +1,386 @@
+/* Liuzhou Nerves · 柳州模拟器 · Windows XP 风格 */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: Tahoma, "宋体", "MS Sans Serif", sans-serif;
+  font-size: 12px; color: #000;
+  background: #3a6ea5;
+  background-image: linear-gradient(180deg, #4a7fc0 0%, #2f5f94 60%, #244d7a 100%);
+  padding: 18px;
+}
+
+/* ---------- 窗口 ---------- */
+.window {
+  max-width: 1240px; margin: 0 auto;
+  background: #ece9d8;
+  border: 1px solid #0831d9;
+  border-radius: 8px 8px 0 0;
+  box-shadow: 0 8px 30px rgba(0,0,0,.5);
+  overflow: hidden;
+}
+.titlebar {
+  display: flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 4px 0 8px;
+  background: linear-gradient(180deg, #0997ff 0%, #0058e6 8%, #0044cc 40%, #0058e6 88%, #0997ff 100%);
+  color: #fff; font-weight: bold; font-size: 13px;
+  text-shadow: 1px 1px 1px #003;
+  user-select: none;
+}
+.titlebar.small { height: 26px; border-radius: 6px 6px 0 0; }
+.titlebar .ico { font-size: 15px; filter: drop-shadow(1px 1px 0 #003); }
+.titlebar .title { flex: 1; letter-spacing: .5px; }
+.wbtns { display: flex; gap: 2px; }
+.wb {
+  width: 22px; height: 20px; padding: 0;
+  font: bold 12px Tahoma, sans-serif; line-height: 18px;
+  color: #fff; cursor: pointer;
+  background: linear-gradient(180deg, #4d9bff, #1660d0 50%, #0b4bb0);
+  border: 1px solid #fff; border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #0831d9;
+}
+.wb:hover { filter: brightness(1.15); }
+.wb.close { background: linear-gradient(180deg, #ff7b6b, #d0342c 50%, #a8261f); }
+
+.menubar {
+  display: flex; gap: 16px; padding: 3px 10px;
+  background: #ece9d8; border-bottom: 1px solid #d4d0c8;
+  font-size: 12px; color: #333;
+}
+.menubar span { cursor: default; padding: 1px 4px; }
+.menubar span:hover { background: #316ac5; color: #fff; }
+
+/* ---------- 顶部状态栏 ---------- */
+.hudbar {
+  display: flex; flex-wrap: wrap; gap: 18px;
+  padding: 6px 12px; background: #f5f4ea; border-bottom: 1px solid #aca899;
+  font-size: 12px; color: #222;
+}
+.hudbar b { color: #0645ad; font-size: 13px; }
+
+/* ---------- 标签页 ---------- */
+.tabs { display: flex; gap: 2px; padding: 6px 10px 0; background: #ece9d8; border-bottom: 1px solid #aca899; }
+.tab {
+  padding: 4px 14px 5px; font-size: 12px; cursor: pointer;
+  background: #ece9d8; color: #333;
+  border: 1px solid #aca899; border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  position: relative; top: 1px;
+}
+.tab:hover { background: #f5f4ea; }
+.tab.active { background: #fff; border-bottom: 1px solid #fff; font-weight: bold; top: 1px; }
+
+/* ---------- 内容 ---------- */
+.content { background: #fff; border-top: 1px solid #fff; padding: 10px; min-height: 520px; }
+.panel { display: none; }
+.panel.active { display: block; }
+.bar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 8px; background: #ece9d8; border: 1px solid #aca899; margin-bottom: 8px;
+  font-size: 12px;
+}
+.bar .spacer { flex: 1; }
+
+/* ---------- 控件 ---------- */
+.btn {
+  font-family: inherit; font-size: 12px; padding: 3px 12px; min-width: 64px;
+  color: #000; cursor: pointer;
+  background: #ece9d8;
+  border: 1px solid #003c74;
+  box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #a0a0a0;
+  border-radius: 3px;
+}
+.btn:hover { background: #f5f4ea; }
+.btn:active { box-shadow: inset 1px 1px 0 #a0a0a0; background: #dcd8c8; }
+.btn:disabled { color: #888; text-shadow: 1px 1px 0 #fff; cursor: default; }
+.btn.primary { font-weight: bold; }
+.btn.danger { color: #7a0000; }
+.input {
+  font-family: inherit; font-size: 12px; padding: 3px 5px;
+  background: #fff; border: 1px solid #7f9db9;
+  box-shadow: inset 1px 1px 0 #d4d0c8;
+}
+textarea.input { width: 100%; resize: vertical; }
+input[type=checkbox] { vertical-align: -2px; }
+
+/* ---------- 列表视图 ---------- */
+.listview { width: 100%; border-collapse: collapse; background: #fff; font-size: 12px; }
+.listview th {
+  text-align: left; padding: 4px 8px; font-weight: normal;
+  background: linear-gradient(180deg, #fff, #ece9d8);
+  border: 1px solid #d4d0c8; white-space: nowrap;
+}
+.listview td { padding: 4px 8px; border-bottom: 1px solid #f0eee4; white-space: nowrap; }
+.listview tbody tr:hover { background: #e8f0fd; }
+.tablewrap { max-height: 460px; overflow: auto; border: 1px solid #7f9db9; }
+
+/* 患者列表 */
+.plist { border: 1px solid #7f9db9; background: #fff; max-height: 380px; overflow: auto; }
+.prow {
+  display: grid; grid-template-columns: 70px 1fr 70px 1fr 70px 70px;
+  gap: 8px; align-items: center;
+  padding: 6px 10px; border-bottom: 1px solid #eef0f5; font-size: 12px;
+}
+.prow:nth-child(even) { background: #f7f9ff; }
+.prow:hover { background: #dce9fb; }
+.prow .pid { color: #0645ad; }
+.prow .dx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow .hard { color: #a35a00; font-weight: bold; }
+.prow.done { color: #999; background: #f2f2f2; }
+.prow .open { justify-self: end; }
+
+/* 日志 */
+.logbox { margin-top: 8px; border: 1px solid #d4d0c8; background: #fff; max-height: 150px; overflow: auto; }
+.logbox .li { padding: 3px 8px; border-bottom: 1px solid #f2f2f2; color: #333; font-size: 12px; }
+
+/* ---------- 统计 ---------- */
+.statgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-bottom: 12px; }
+.statcard { border: 1px solid #aca899; background: #f7f7f2; padding: 6px 8px; }
+.statcard .k { color: #666; font-size: 11px; }
+.statcard .v { font-size: 18px; font-weight: bold; color: #0645ad; }
+.subtitle { margin: 10px 0 6px; font-weight: bold; color: #333; }
+.ranklist { border: 1px solid #d4d0c8; background: #fff; padding: 4px; }
+.rankrow { display: grid; grid-template-columns: 140px 1fr 90px; gap: 8px; align-items: center; padding: 3px 6px; }
+.rankrow .bar { height: 12px; background: #e9e9e0; border: 1px solid #c9c9c0; margin: 0; padding: 0; }
+.rankrow .bar > i { display: block; height: 100%; background: linear-gradient(90deg, #316ac5, #6ba5f0); }
+.rankrow .n { text-align: right; color: #555; }
+
+/* ---------- 助手 ---------- */
+.assist { display: flex; flex-direction: column; gap: 8px; }
+.assist-in { display: flex; gap: 8px; align-items: flex-start; }
+.assist-in textarea { flex: 1; }
+.assist-hint { color: #666; font-size: 11px; }
+.answer {
+  border: 1px solid #7f9db9; background: #fff; min-height: 120px;
+  padding: 10px; font-family: "宋体", Tahoma, sans-serif; font-size: 13px; line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+/* ---------- 设置 ---------- */
+.form fieldset { border: 1px solid #aca899; padding: 10px 12px; margin-bottom: 12px; background: #f7f7f2; }
+.form legend { padding: 0 4px; font-weight: bold; }
+.form label { display: block; margin: 6px 0; }
+.form label .input { margin-left: 6px; width: 340px; }
+.hint { color: #666; font-size: 11px; margin: 4px 0; }
+
+/* ---------- 对话框 ---------- */
+.modalbg {
+  position: fixed; inset: 0; background: rgba(0,0,0,.35);
+  display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+}
+.modalbg.hidden { display: none; }
+.dialog {
+  width: min(860px, 100%); max-height: 92vh;
+  background: #ece9d8; border: 1px solid #0831d9; border-radius: 8px 8px 0 0;
+  box-shadow: 0 12px 40px rgba(0,0,0,.6); display: flex; flex-direction: column;
+}
+.dialog-body { padding: 10px 12px 14px; overflow: auto; }
+
+/* 患者详情 */
+.mh { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #d4d0c8; padding-bottom: 4px; margin-bottom: 8px; }
+.mh h3 { font-size: 15px; }
+.mh .meta { color: #555; font-size: 12px; }
+.sec { margin: 8px 0; }
+.sec h4 { font-size: 12px; color: #0645ad; margin-bottom: 3px; }
+.sec .tx { background: #fff; border: 1px solid #d4d0c8; padding: 6px 8px; font-size: 12px; line-height: 1.7; }
+
+/* 开方区 */
+.rx { border-top: 1px solid #d4d0c8; margin-top: 10px; padding-top: 8px; }
+.rx-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-weight: bold; }
+.rx-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #7f9db9; }
+.rx-table th, .rx-table td { padding: 4px 6px; border-bottom: 1px solid #eee; font-size: 12px; text-align: left; }
+.rx-table select { width: 100%; }
+.rx-foot { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.result { margin-top: 10px; border: 1px solid #7f9db9; background: #fff; padding: 8px 10px; }
+.dims { display: flex; gap: 20px; margin-bottom: 6px; flex-wrap: wrap; }
+.dim b { font-size: 16px; color: #0645ad; }
+.dim span { display: block; color: #666; font-size: 11px; }
+.stars { color: #b8860b; font-size: 15px; letter-spacing: 1px; }
+.quote { border-left: 3px solid #316ac5; padding-left: 8px; color: #333; font-style: italic; margin-top: 6px; }
+
+/* ---------- 底部状态栏 ---------- */
+.statusbar {
+  display: flex; justify-content: space-between; gap: 10px;
+  padding: 4px 10px; background: #ece9d8; border-top: 1px solid #fff;
+  font-size: 11px; color: #444;
+}
+.statusbar span { border: 1px solid #d4d0c8; padding: 1px 6px; flex: 1; }
+.statusbar span + span { flex: 0 0 auto; }
+
+/* ---------- toast ---------- */
+.toast {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+  background: #ffffe1; border: 1px solid #000; padding: 8px 16px;
+  font-size: 12px; z-index: 99; box-shadow: 3px 3px 0 rgba(0,0,0,.3); max-width: 80vw;
+}
+.toast.hidden { display: none; }
+.toast.bad { background: #ffe1e1; }
+
+@media (max-width: 760px) {
+  .prow { grid-template-columns: 60px 1fr 50px; }
+  .prow .hide-sm { display: none; }
+  .form label .input { width: 100%; margin-left: 0; margin-top: 4px; }
+}
+
+/* 药品树形二级目录（XP 列表风格） */
+.tree { border: 1px solid #7f9db9; background: #fff; max-height: 420px; overflow: auto; padding: 4px; font-size: 12px; }
+.tree-cat { padding: 3px 6px; cursor: pointer; user-select: none; color: #000; }
+.tree-cat:hover { background: #e8f0fd; }
+.tree-cat .tw { display: inline-block; width: 12px; color: #555; }
+.tree-cat .cnt { color: #666; margin-left: 4px; font-weight: normal; }
+.tree-kids { padding-left: 14px; }
+.tree-kids.hidden { display: none; }
+.tree-item { padding: 2px 6px 2px 18px; cursor: pointer; display: flex; justify-content: space-between; gap: 10px; }
+.tree-item:hover { background: #316ac5; color: #fff; }
+.tree-item:hover .hint { color: #dbe7ff; }
+.tree-item .hint { color: #888; font-size: 11px; }
+.rx-drug-btn { width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 原地展开的药品树（XP 树形控件风格） */
+.picker { position: relative; }
+.drug-panel { position: absolute; top: 100%; left: 0; z-index: 40; width: 340px; max-height: 340px; overflow: auto;
+  background: #fff; border: 1px solid #7f9db9; box-shadow: 2px 2px 4px rgba(0,0,0,.35); padding: 3px; font-size: 12px; }
+.drug-panel.hidden { display: none; }
+.tree-cat { display: flex; align-items: center; padding: 2px 4px; cursor: pointer; user-select: none; }
+.tree-cat:hover { background: #e8f0fd; }
+.tbox { display: inline-block; width: 11px; height: 11px; line-height: 9px; text-align: center; border: 1px solid #808080;
+  background: #fff; margin-right: 5px; font-family: Tahoma; font-size: 11px; color: #000; flex: 0 0 auto; }
+.tlabel { flex: 1; }
+.tree-kids { border-left: 1px dotted #808080; margin-left: 5px; padding-left: 12px; }
+.tree-kids.hidden { display: none; }
+.tree-item { padding: 2px 4px; display: flex; justify-content: space-between; gap: 8px; cursor: pointer; }
+.tree-item:hover { background: #316ac5; color: #fff; }
+.tree-item:hover .hint { color: #dbe7ff; }
+.tree-item .hint { color: #888; font-size: 11px; }
+.rx-drug-btn { width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 处方警示 */
+.warn { color: #a00000; background: #ffecec; border: 1px solid #e3a3a3; padding: 3px 8px; margin: 4px 0; font-size: 12px; }
+
+/* 背景循环播放（柳州实景） */
+.bglayer { position: fixed; inset: 0; background-size: cover; background-position: center; background-repeat: no-repeat;
+  opacity: 0; transition: opacity 1.8s ease-in-out; z-index: -2; }
+.bglayer.show { opacity: 1; }
+.bgshade { position: fixed; inset: 0; background: rgba(8, 14, 26, .35); z-index: -1; pointer-events: none; }
+.desktop { position: relative; z-index: 1; }
+
+/* 可拖动 / 可调整大小的 XP 窗口 */
+.window { position: fixed; margin: 0; max-width: none; max-height: none; display: flex; flex-direction: column; overflow: hidden; }
+.window .titlebar { cursor: move; user-select: none; }
+.window .content { flex: 1 1 auto; overflow: auto; }
+.window .statusbar { flex: 0 0 auto; }
+.resizer { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 5;
+  background: linear-gradient(135deg, transparent 0 46%, #7f9db9 46% 54%, transparent 54% 62%, #7f9db9 62% 70%, transparent 70%); }
+
+/* 四边/四角缩放热区 */
+.rz { position: absolute; z-index: 8; }
+.rz-n { top: 0; left: 0; right: 0; height: 6px; cursor: ns-resize; }
+.rz-s { bottom: 0; left: 0; right: 0; height: 6px; cursor: ns-resize; }
+.rz-w { left: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+.rz-e { right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+.rz-nw { left: 0; top: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+.rz-ne { right: 0; top: 0; width: 12px; height: 12px; cursor: nesw-resize; }
+.rz-sw { left: 0; bottom: 0; width: 12px; height: 12px; cursor: nesw-resize; }
+.rz-se { right: 0; bottom: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+
+/* 英文副标题 */
+.en-title { font-size: 11px; font-weight: normal; opacity: .85; margin-left: 6px; letter-spacing: .5px; }
+
+/* 弹窗/主窗共用：浮动、可拖、可缩放、可切前台 */
+.desktop { position: static; z-index: auto; }
+.window { z-index: 10; }
+.modalbg { position: fixed; inset: 0; background: none; display: block; pointer-events: none; padding: 0; z-index: auto; }
+.modalbg.hidden { display: none; }
+.modalbg .dialog { pointer-events: auto; position: fixed; display: flex; flex-direction: column;
+  max-height: none; max-width: none; border-radius: 8px 8px 0 0; box-shadow: 0 14px 50px rgba(0,0,0,.55); }
+.modalbg .dialog .dialog-body { flex: 1 1 auto; overflow: auto; }
+.modalbg .dialog .titlebar { cursor: move; }
+
+/* 对话框：与主窗口同级，独立浮动、可置顶 */
+.dialog { position: fixed; z-index: 10; display: flex; flex-direction: column; max-height: none; max-width: none;
+  background: #ece9d8; border: 1px solid #0831d9; border-radius: 8px 8px 0 0; box-shadow: 0 14px 50px rgba(0,0,0,.55); }
+.dialog.hidden { display: none; }
+.dialog .dialog-body { flex: 1 1 auto; overflow: auto; padding: 10px 12px 14px; }
+.dialog .titlebar { cursor: move; }
+
+/* 开发者菜单与稽查报告 */
+.menubar { position: relative; }
+.menubar #menu-dev { cursor: default; }
+.dropdown { position: absolute; top: 100%; left: 0; z-index: 50; background: #fff; border: 1px solid #7f9db9;
+  box-shadow: 2px 2px 6px rgba(0,0,0,.25); padding: 2px; min-width: 200px; }
+.dropdown.hidden { display: none; }
+.dropdown button { display: block; width: 100%; text-align: left; padding: 6px 10px; border: 0; background: #fff; cursor: pointer; font-size: 12px; }
+.dropdown button:hover { background: #316ac5; color: #fff; }
+.report { white-space: pre-wrap; font-family: "SimSun", "宋体", serif; font-size: 12px; line-height: 1.7;
+  background: #fff; border: 1px solid #c8c4b8; padding: 12px 14px; max-height: 300px; overflow: auto; margin: 0; }
+
+/* 红头仿真稽查文书 */
+.doc { background: #fff; border: 1px solid #b8b4a8; padding: 20px 26px; font-family: "SimSun", "宋体", serif;
+  color: #111; line-height: 1.9; max-height: 440px; overflow: auto; box-shadow: inset 0 0 0 1px #fff; }
+.doc-org { color: #c00000; font-family: "SimHei", "黑体", sans-serif; font-size: 22px; font-weight: bold; text-align: center; letter-spacing: 3px; }
+.doc-rule { border-top: 3px solid #c00000; margin: 6px 0 12px; }
+.doc-no { text-align: center; font-size: 12px; color: #333; margin-bottom: 4px; }
+.doc-title { text-align: center; font-family: "SimHei", "黑体", sans-serif; font-size: 18px; font-weight: bold; margin: 8px 0 12px; letter-spacing: 1px; }
+.doc-meta div { font-size: 12.5px; margin: 2px 0; }
+.doc-sec { margin-top: 10px; }
+.doc-sec h4 { font-family: "SimHei", "黑体", sans-serif; font-size: 13.5px; margin: 8px 0 2px; }
+.doc-sec p { text-indent: 2em; font-size: 12.5px; margin: 2px 0; text-align: justify; }
+.doc-sign { text-align: right; font-size: 12.5px; margin-top: 14px; line-height: 1.8; }
+.doc-note { text-align: center; color: #999; font-size: 11px; margin-top: 10px; border-top: 1px dashed #ddd; padding-top: 6px; }
+
+/* XP 风格菜单与开发者下拉 */
+.menubar { display: flex; align-items: stretch; background: #ece9d8; border-bottom: 1px solid #aca899; }
+.menubar > span { padding: 3px 10px; font-size: 12px; color: #000; cursor: default; }
+.menubar > span:hover { background: #316ac5; color: #fff; }
+.menubar #menu-dev { cursor: default; }
+#dev-menu.dropdown { background: #f5f4ea; border: 1px solid #aca899; border-radius: 0; box-shadow: 2px 2px 4px rgba(0,0,0,.35);
+  padding: 2px; min-width: 220px; font-family: Tahoma, "SimSun", sans-serif; }
+#dev-menu button { display: block; width: 100%; text-align: left; padding: 5px 20px 5px 22px; border: 0; background: transparent;
+  font-size: 12px; color: #000; cursor: default; }
+#dev-menu button:hover { background: #316ac5; color: #fff; }
+
+/* 公文排版字体：GB/T 9704 风格（仿宋正文、小标宋标题、黑体章节） */
+.doc { font-family: "FangSong_GB2312", "仿宋_GB2312", "仿宋", "FangSong", "STFangsong", "SimSun", serif;
+  font-size: 15px; line-height: 1.95; letter-spacing: .3px; color: #000; max-height: 460px; }
+.doc-org { font-family: "方正小标宋简体", "FZXiaoBiaoSong-B05S", "华文中宋", "STZhongsong", "SimSun", serif;
+  font-size: 26px; letter-spacing: 4px; color: #d00000; line-height: 1.4; }
+.doc-rule { border-top-width: 2.5px; border-top-color: #d00000; margin: 8px 0 14px; }
+.doc-no { font-size: 12.5px; letter-spacing: 1px; margin-bottom: 8px; }
+.doc-title { font-family: "方正小标宋简体", "FZXiaoBiaoSong-B05S", "华文中宋", "STZhongsong", "SimHei", serif;
+  font-size: 20px; letter-spacing: 2px; margin: 10px 0 14px; }
+.doc-meta { font-size: 13.5px; line-height: 1.85; }
+.doc-meta div { font-size: 13.5px; }
+.doc-sec { margin-top: 12px; }
+.doc-sec h4 { font-family: "SimHei", "黑体", "Microsoft YaHei", sans-serif; font-size: 15px; letter-spacing: 1px; margin: 10px 0 3px; font-weight: bold; }
+.doc-sec p { font-size: 15px; line-height: 1.95; text-indent: 2em; margin: 3px 0; }
+.doc-sign { font-size: 14px; line-height: 1.9; }
+.doc-note { font-family: "SimSun", "宋体", serif; }
+
+/* 内置字体（随游戏分发，避免依赖系统字体） */
+/* 仿宋：开源字体 Fandol Fang（GPLv3 + 字体例外，随仓库附带 COPYING/README）；黑体/华文中宋使用系统字体 */
+@font-face { font-family: "LN FangSong"; src: url("fonts/FandolFang-Regular.otf") format("opentype"); font-display: swap; }
+
+
+
+.doc { font-family: "LN FangSong", "FangSong_GB2312", "仿宋", "FangSong", "STFangsong", "SimSun", serif; }
+.doc-org, .doc-title { font-family: "LN ZhongSong", "方正小标宋简体", "华文中宋", "STZhongsong", "SimSun", serif; }
+.doc-sec h4 { font-family: "LN Hei", "SimHei", "黑体", "Microsoft YaHei", sans-serif; }
+.doc-meta, .doc-no, .doc-sign, .doc-note { font-family: "LN FangSong", "FangSong_GB2312", "仿宋", "FangSong", "SimSun", serif; }
+
+/* 背景层级：不再用负 z-index，避免被页面背景覆盖 */
+.bglayer { z-index: 0; }
+.bgshade { z-index: 1; }
+
+/* 存档槽位 */
+.savelist { display: flex; flex-direction: column; gap: 4px; }
+.saverow { display: flex; align-items: center; gap: 8px; padding: 4px 6px; background: #fff; border: 1px solid #c8c4b8; }
+.saverow .savename { width: 64px; font-weight: bold; }
+.saverow .savemeta { flex: 1; font-size: 12px; color: #444; }
+.saverow .savebtns { display: flex; gap: 4px; }
+
+/* 顶部菜单下拉：统一 XP 菜单风格，紧贴菜单栏 */
+.menubar { position: relative; z-index: 60; }
+.menubar .dropdown { position: absolute; top: 100%; background: #f5f4ea; border: 1px solid #aca899; border-radius: 0; box-shadow: 2px 2px 4px rgba(0,0,0,.35); padding: 2px; min-width: 220px; font-family: Tahoma, "SimSun", sans-serif; z-index: 200; }
+.menubar .dropdown button { display: block; width: 100%; text-align: left; padding: 5px 20px 5px 22px; border: 0; background: transparent; font-size: 12px; color: #000; cursor: default; font-family: Tahoma, "SimSun", sans-serif; }
+.menubar .dropdown button:hover { background: #316ac5; color: #fff; }
+/* 站内输入/确认弹窗沿用 XP 窗口样式 */
+.dialog .input { border: 1px solid #7f9db9; background: #fff; padding: 3px 5px; font-size: 12px; }

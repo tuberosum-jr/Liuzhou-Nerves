@@ -1,0 +1,14 @@
+{
+  "name": "liuzhou-nerves",
+  "version": "1.4.12",
+  "private": true,
+  "description": "柳州模拟器 · Liuzhou Nerves — 精神科门诊处方与经营模拟游戏（Windows XP 风格，本地运行，零依赖）",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "testkey": "node make-testkey.js"
+  },
+  "license": "UNLICENSED"
+}
