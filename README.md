@@ -51,54 +51,6 @@ Windows 也可双击 `start.bat`（会优先使用 `node\node.exe`，否则用 `
 
 仓库里有 4 个批处理脚本，作用各不相同：
 
-### `start.bat` — 启动游戏
-
-**源码版（仓库里的这个）**
-1. 双击运行；脚本会先找 `node\node.exe`，没有则用系统 PATH 里的 `node`
-2. 若提示找不到 Node.js，请安装 Node.js 18+ 或改用 Release 的便携版（便携版自带 `node\node.exe`）
-3. 启动后当前窗口就是服务器日志窗口：不要关；看到 `Server stopped.` 说明服务已停
-4. 随后浏览器手动打开 <http://localhost:7788>（源码版会先尝试打开浏览器）
-5. 关掉窗口 = 停止游戏；存档在 `%APPDATA%\LiuzhouNerves`，不会丢
-
-**便携版包内的 `start.bat`（和源码版不完全一样）**
-1. 优先用包内 `node\node.exe`，零安装即可运行
-2. 若 7788 端口已有游戏在运行，只会打开浏览器并提示「already running」，不会重复启动
-3. 否则以最小化方式启动一个服务器窗口，等 2 秒后打开浏览器；启动脚本本身随即退出
-4. 那个最小化的「Liuzhou Nerves Server」窗口要保持开启，关闭即退出游戏
-
-**`start.ps1`**：PowerShell 等价启动器；如果双击被策略拦截，可在该目录执行
-`powershell -ExecutionPolicy Bypass -File .\start.ps1`
-
-### `reset.bat` — 清空存档（不可撤销）
-
-- **游戏正在运行时**：调用 `POST /api/reset {"full":true}`，清空进度并删除 API Key（包括加密保存的 Key），然后刷新网页即可重新开始
-- **游戏未运行时**：直接删除 `%APPDATA%\LiuzhouNerves` 里的 `save.json / config.json / saves/`，以及游戏目录里的 `save.json / config.json`；再双击 `start.bat` 即新档
-- 作用范围：进度、药房、量表、槽位、API Key（等于游戏内「完整重置」）；不会删除游戏文件
-- 也可以只删 `save.json` 达到「保留 API Key 只重开进度」；不想保留 Key 就删 `config.json`
-
-### `make-testkey.bat` — 生成测试密钥（管理员用）
-
-1. 需要本机有 Node.js（源码版用 PATH 中的 `node`；便携版优先 `node\node.exe`）
-2. 双击后按提示操作：输入 API Key、前缀（默认 `LNTEST-`），脚本会调用 `make-testkey.js`
-3. 也可直接传参（在命令行里）：
-
-```bat
-make-testkey.bat sk-xxxxx --prefix "JR2026-"
-make-testkey.bat sk-xxxxx --prefix "JR2026-" --write
-```
-
-4. 输出形如 `JR2026-#<密文>.<HMAC8>`；加 `--write` 会同时在当前目录写入 `testkey.txt`
-5. `testkey.txt` 生成后需**重启服务**，测试者向导里的「调用测试 API Key」才会出现/可用
-6. 测试密钥只是本机混淆 + 完整性校验，**不是加密**；拿到 `testkey.txt` 的人可在本机使用这份测试 Key，请勿公开或提交到仓库
-
-### 一览
-
-| 脚本 | 用途 | 谁用 |
-|---|---|---|
-| `start.bat` | 启动游戏服务器并打开浏览器 | 玩家 / 开发者 |
-| `reset.bat` | 完全重置进度与 API Key（或删存档文件） | 玩家想重开时 |
-| `make-testkey.bat` | 生成给受邀测试者的测试密钥 | 管理员 |
-| `start.ps1` | PowerShell 版启动脚本 | 被 cmd 策略拦截时 |
 
 ## 配置 AI
 
