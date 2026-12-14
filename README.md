@@ -83,8 +83,8 @@ AI 功能通过 **OpenAI 兼容接口** 调用，默认地址 `https://api.deeps
 给受邀测试者使用。测试密钥是「本机混淆 + 完整性校验」，**不是机密性加密**：
 
 ```bash
-node make-testkey.js sk-xxxxx --prefix "JR2026-"        # 输出 JR2026-#密文.HMAC
-node make-testkey.js sk-xxxxx --prefix "JR2026-" --write  # 同时写入 testkey.txt
+node make-testkey.js sk-xxxxx --prefix "DD2026-"        # 输出 DD2026-#密文.HMAC
+node make-testkey.js sk-xxxxx --prefix "DD2026-" --write  # 同时写入 testkey.txt
 ```
 
 格式：`<前缀>#<base64url(密文)>.<base64url(HMAC 前 8 字节)>`。生成 `testkey.txt` 后重启服务，向导的测试者选项即可使用。测试密钥同样需要设置主密码后加密保存。
