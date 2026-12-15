@@ -7,7 +7,7 @@
 - 语言：中文（简体）
 - 平台：Windows（`start.bat`）；任何装有 Node.js 18+ 的系统可手动运行
 - 依赖：零 npm 依赖（仅 Node.js 内置模块 + 浏览器）
-- 当前版本：**V1.4.15c（Hydram Pump）**
+- 当前版本：**V1.4.15d（Hydram Pump）**
 
 > ⚠️ 本游戏为虚构模拟内容，**不构成任何医疗建议**。游戏中的药物剂量、评分、稽查与处罚均为游戏机制，请勿据此用药或处理真实事务。
 
@@ -84,6 +84,8 @@ AI 功能通过 **OpenAI 兼容接口** 调用，默认地址 `https://api.deeps
 ```bash
 node make-testkey.js sk-xxxxx --prefix "DD2026-"        # 输出 DD2026-#密文.HMAC
 node make-testkey.js sk-xxxxx --prefix "DD2026-" --write  # 同时写入 testkey.txt
+
+Windows 也可直接双击 `make-testkey.bat`，按提示输入 API Key、前缀（默认 LNTEST-）并选择是否写入 `testkey.txt`（`testkey.txt` 必须与 `server.js` 在同一目录；生成/修改后需重启服务）。
 ```
 
 格式：`<前缀>#<base64url(密文)>.<base64url(HMAC 前 8 字节)>`。生成 `testkey.txt` 后重启服务，向导的测试者选项即可使用。测试密钥同样需要设置主密码后加密保存。
