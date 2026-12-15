@@ -6,7 +6,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { round2, rnd, pick } = require('./lib/util');
+const { round2, rnd, pick, versionCompare } = require('./lib/util');
 const { revisitProbabilities, rollRevisitOutcome, noshowReason } = require('./lib/revisit');
 
 const PORT = process.env.PORT || 7788;
@@ -41,7 +41,7 @@ const slotPath = (n) => path.join(SAVES_DIR, `slot${Math.max(1, Math.min(SLOT_CO
 const readSlot = (n) => { try { return JSON.parse(fs.readFileSync(slotPath(n), 'utf8')); } catch (e) { return null; } };
 const TESTKEY_FILE = path.join(DIR, 'testkey.txt');
 const CNY_PER_CYEN = 2.682;
-const APP_VERSION = 'V1.4.15';
+const APP_VERSION = 'V1.4.15b';
 const VER_NAME = 'Hydram Pump';
 
 /* 测试密钥 v2：<前缀>#<base64url(密文)>.<base64url(HMAC-8)>
@@ -471,7 +471,7 @@ const T = [
     pmh: ['无精神科就诊史；否认吸毒；甲功正常'], exam: '血压 136/86、心率 84', scale: 'PSQI 14、GAD-7 15', labs: '常规正常',
     risk: '执念强、易冲突；可能反复投诉相关部门；失眠与焦虑需处理', cx: 6,
     econ: { ins: '职工医保', inc: [4000, 12000], self: '中' },
-    fl: ['escitalopram', 'sertraline', 'quetiapine'] },
+    fl: ['tandospirone', 'escitalopram', 'eszopiclone'] },
   { dx: '适应障碍伴焦虑（砂糖橘滞销）', egg: true, sex: '男', age: [40, 62], jobs: ['果农', '合作社社员'],
     cc: ['砂糖橘滞销、霜冻减产，愁得 {m} 个月睡不着'],
     hpi: ['种了十几亩砂糖橘，今年收购价低、又遇霜冻，贷款还不上；整夜盘算卖果的事，心慌、胸闷，白天没力气干活；家人说他脾气变差'],
@@ -757,10 +757,10 @@ const hardProb = (rep) => Math.min(0.75, 0.15 + rep / 400);
 /* 统一净化诊断文本（AI 与内置病例）：去量表分、用药建议、换行；最多 40 字 */
 function cleanDxText(dx) {
   return stripScaleScores(String(dx || ''))
-    .replace(/[\\r\\n]+/g, ' ')
-    .replace(/[（(]\\s*(建议|可|推荐|首选|用药|治疗)[^）)]*[）)]/g, '')
-    .replace(/[（(]\\s*[）)]/g, '')
-    .replace(/\\s+/g, ' ').trim().slice(0, 40);
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/[（(]\s*(建议|可|推荐|首选|用药|治疗)[^）)]*[）)]/g, '')
+    .replace(/[（(]\s*[）)]/g, '')
+    .replace(/\s+/g, ' ').trim().slice(0, 40);
 }
 function newPid() {
   // 新编号：#C000–#CFFF（十六进制，参考 Client）；旧 #Pxxx 既往不咎
@@ -884,7 +884,6 @@ const FL_MAP = [
   [['惊恐'], ['escitalopram', 'sertraline', 'paroxetine']],
   [['社交焦虑'], ['sertraline', 'escitalopram', 'paroxetine']],
   [['广泛性焦虑', 'GAD', '焦虑'], ['escitalopram', 'sertraline', 'tandospirone', 'venlafaxine', 'pregabalin']],
-  [['失眠', '睡眠障碍'], ['eszopiclone', 'zolpidem', 'suvorexant', 'daridorexant', 'ramelteon']],
   [['酒精依赖', '酒精使用', '戒酒'], ['naltrexone', 'acamprosate', 'disulfiram']],
   [['戒断'], ['diazepam', 'lorazepam', 'clonazepam']],
   [['ADHD', '注意缺陷'], ['methylphenidate', 'atomoxetine', 'guanfacine']],
@@ -895,6 +894,8 @@ const FL_MAP = [
   [['围绝经'], ['tandospirone', 'escitalopram', 'estradiol']],
   [['老年抑郁'], ['sertraline', 'escitalopram', 'mirtazapine']],
   [['抑郁', '心境恶劣'], ['escitalopram', 'sertraline', 'fluoxetine', 'venlafaxine', 'mirtazapine', 'vortioxetine']],
+  // 失眠/睡眠障碍放在抑郁、焦虑等核心诊断之后：合并失眠时优先按原发诊断选首选药
+  [['失眠', '睡眠障碍'], ['eszopiclone', 'zolpidem', 'suvorexant', 'daridorexant', 'ramelteon']],
 ];
 function deriveFL(dx) {
   for (const [kws, fl] of FL_MAP) if (kws.some((k) => String(dx).includes(k))) return fl.slice();
@@ -2116,6 +2117,32 @@ const server = http.createServer(async (req, res) => {
     state.templates = (state.templates || []).filter((t) => t.id !== id);
     save();
     return send(res, 200, { state });
+  }
+
+  if (p === '/api/update') {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 12000);
+    try {
+      const r = await fetch('https://api.github.com/repos/tuberosum-jr/Liuzhou-Nerves/releases/latest', {
+        headers: { 'User-Agent': 'LiuzhouNerves', Accept: 'application/vnd.github+json' },
+        signal: ctl.signal,
+      });
+      const text = await r.text();
+      clearTimeout(timer);
+      if (!r.ok) return send(res, 200, { ok: false, status: r.status, error: 'GitHub 返回 HTTP ' + r.status });
+      const j = JSON.parse(text);
+      const latest = String(j.tag_name || j.name || '').replace(/^v/i, '');
+      const current = String(APP_VERSION).replace(/^v/i, '');
+      return send(res, 200, {
+        ok: true, current, latest,
+        hasUpdate: !!latest && versionCompare(latest, current) > 0,
+        html_url: j.html_url || 'https://github.com/tuberosum-jr/Liuzhou-Nerves/releases',
+        published_at: j.published_at || '', name: j.name || latest,
+      });
+    } catch (e) {
+      clearTimeout(timer);
+      return send(res, 200, { ok: false, error: String((e && e.message) || e) });
+    }
   }
 
   if (p === '/api/models') {

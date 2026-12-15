@@ -707,7 +707,7 @@ function caseSections(p) {
   return `
     <div class="sec"><h4>主诉</h4><div class="tx">${p.cc}</div></div>
     <div class="sec"><h4>现病史</h4><div class="tx">${p.hpi}</div></div>
-    <div class="sec"><h4>既往 / 查体 / 量表 / 检查</h4><div class="tx">既往：${p.pmh}<br>查体：${p.exam}<br>量表：${(p.scales || []).map((s) => `${s.name}${s.cn ? '（' + s.cn + '）' : ''} ${s.score} 分（${s.interp}）`).join('；') || '未做'}<br>化验：${p.labs}<br>检查：${(p.tests || []).map((t) => `${t.name}：${t.result}`).join('<br>') || '未做'}</div></div>
+    <div class="sec"><h4>既往 / 查体 / 量表 / 检查</h4><div class="tx">既往：${p.pmh}<br>查体：${p.exam}<br>量表：${(p.scales || []).map((s) => `${scaleLabel(s)} ${s.score} 分（${s.interp}）`).join('；') || '未做'}<br>化验：${p.labs}<br>检查：${(p.tests || []).map((t) => `${t.name}：${t.result}`).join('<br>') || '未做'}</div></div>
     <div class="sec"><h4>诊断与风险</h4><div class="tx">${p.dx}<br><span class="hint">${p.risk}</span></div></div>`;
 }
 function specOptions(d) {
@@ -760,8 +760,12 @@ function toggleDrugPanel(tr, ev) {
   });
 }
 /* 患者弹窗局部刷新：只更新量表/检查/问答，不动已填医嘱 */
+function scaleLabel(s) {
+  // 避免出现「GAD-7（广泛性焦虑障碍量表（7项，自评））」双括号：内层括号改成逗号
+  return `${s.name}${s.cn ? '（' + String(s.cn).replace(/[（(]/g, '，').replace(/[）)]/g, '').replace(/，+/g, '，') + '）' : ''}`;
+}
 function scalesHtml(p) {
-  return (p.scales || []).map((s) => `${s.name}${s.cn ? '（' + s.cn + '）' : ''}：${s.score} 分（${s.interp}）${s.summary ? ' — ' + s.summary : ''}`).join('<br>') || '<span class="hint">尚未做量表</span>';
+  return (p.scales || []).map((s) => `${scaleLabel(s)}：${s.score} 分（${s.interp}）${s.summary ? ' — ' + s.summary : ''}`).join('<br>') || '<span class="hint">尚未做量表</span>';
 }
 function testsHtml(p) {
   return (p.tests || []).map((t) => `<div><b>${t.name}</b>（${t.insClass || '乙'}类 · 医保 ${t.ins != null ? t.ins : 0} / 自付 ${t.selfpay != null ? t.selfpay : t.price} cyen）：${t.result}</div>`).join('') || '<span class="hint">尚未做检查</span>';
@@ -1492,8 +1496,9 @@ function renderAudits() {
 function uiPrompt(title, label, value, placeholder) {
   return new Promise((resolve) => {
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+    const isPw = /密码/.test(String(title || '') + String(label || '') + String(placeholder || ''));
     const c = openDialog(title, `
-      <div class="sec"><label>${esc(label || '')}<input id="uip" class="input" style="width:100%;margin-top:6px" value="${esc(value || '')}" placeholder="${esc(placeholder || '')}"></label></div>
+      <div class="sec"><label>${esc(label || '')}<input id="uip" class="input" type="${isPw ? 'password' : 'text'}" autocomplete="${isPw ? 'new-password' : 'off'}" style="width:100%;margin-top:6px" value="${esc(value || '')}" placeholder="${esc(placeholder || '')}"></label></div>
       <div class="rx-foot"><span style="flex:1"></span><button id="uip-cancel" class="btn">取消</button><button id="uip-ok" class="btn primary">确定</button></div>`);
     const inp = c.querySelector('#uip');
     const done = (v) => { closeDialog(c.closest('.dialog')); resolve(v); };
@@ -2065,11 +2070,37 @@ $('#m-help-howto').onclick = () => {
 };
 $('#m-help-about').onclick = () => {
   hideMenus();
-  openDialog('关于', `<div class="sec"><div class="tx" style="line-height:1.9"><b>柳州模拟器 · Liuzhou Nerves</b><br>
+  const repo = 'https://github.com/tuberosum-jr/Liuzhou-Nerves';
+  const releases = repo + '/releases';
+  const c = openDialog('关于', `<div class="sec"><div class="tx" style="line-height:1.9"><b>柳州模拟器 · Liuzhou Nerves</b><br>
     版本：${APP_VER || ''}${APP_NAME ? ' (' + APP_NAME + ')' : ''}<br>
-    一款精神科门诊处方与经营模拟游戏；内容均为虚构，不构成任何医疗建议。<br>背景图片来源于网络，版权归原作者及权利方所有；如涉侵权请联系删除，我们深表歉意。</div></div>
-    <div class="rx-foot"><span style="flex:1"></span><button id="about-close" class="btn primary">知道了</button></div>`);
-  document.querySelector('#about-close').onclick = closeDialog;
+    一款精神科门诊处方与经营模拟游戏；内容均为虚构，不构成任何医疗建议。<br>背景图片来源于网络，版权归原作者及权利方所有；如涉侵权请联系删除，我们深表歉意。<br>
+    GitHub 仓库：<a href="${repo}" target="_blank" rel="noopener">${repo}</a><br>
+    发布页：<a href="${releases}" target="_blank" rel="noopener">${releases}</a></div></div>
+    <div class="sec"><h4>检查更新</h4><div id="about-update" class="hint">点击「检查更新」获取 GitHub 最新 Release 版本。</div></div>
+    <div class="rx-foot"><span style="flex:1"></span><button id="about-check" class="btn">检查更新</button><button id="about-close" class="btn primary">知道了</button></div>`);
+  c.querySelector('#about-close').onclick = closeDialog;
+  c.querySelector('#about-check').onclick = async () => {
+    const out = c.querySelector('#about-update');
+    const btn = c.querySelector('#about-check');
+    btn.disabled = true; out.textContent = '正在检查 GitHub 最新 Release…';
+    try {
+      const r = await api('/update');
+      out.textContent = '';
+      if (!r.ok) {
+        out.textContent = '检查失败：' + (r.error || '网络不可用') + '；可手动打开发布页查看。';
+        const a = document.createElement('a'); a.href = releases; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' 打开 Releases';
+        out.appendChild(a);
+      } else {
+        const msg = document.createElement('div');
+        msg.textContent = `当前版本 ${r.current || '—'}，最新 Release ${r.latest || '—'}：` + (r.hasUpdate ? '发现新版本！' : '已是最新版本。');
+        out.appendChild(msg);
+        const a = document.createElement('a'); a.href = r.html_url || releases; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '查看发布页';
+        out.appendChild(a);
+      }
+    } catch (e) { out.textContent = '检查失败：' + e.message; }
+    finally { btn.disabled = false; }
+  };
 };
 
 initWindow();
