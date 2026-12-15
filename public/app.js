@@ -115,8 +115,12 @@ function toast(msg, bad = false) {
 function status(msg) { $('#status-text').textContent = msg; }
 
 /* ---------------- 浮动窗口（拖动 / 缩放 / 置顶） ---------------- */
-let zTop = 10;
-function bringFront(el) { el.style.zIndex = String(++zTop); }
+let zTop = 10, dialogZ = 1000;
+function bringFront(el) {
+  // 弹窗独立使用更高的层级，避免被主窗口/菜单压住；toast 在 CSS 中置顶
+  if (el.classList && el.classList.contains('dialog')) el.style.zIndex = String(++dialogZ);
+  else el.style.zIndex = String(++zTop);
+}
 function saveGeom(el, key) {
   if (!key) return;
   localStorage.setItem(key, JSON.stringify({
@@ -1075,7 +1079,7 @@ async function appealRx(p) {
   dlg.querySelector('#ap-rx-cancel').onclick = closeDialog;
   dlg.querySelector('#ap-rx-submit').onclick = async () => {
     const reason = dlg.querySelector('#ap-rx-reason').value.trim();
-    if (reason.length < 10) return toast('申诉理由太短，至少写 10 个字', true);
+    if (!reason) return toast('请填写申诉理由', true);
     const btn = dlg.querySelector('#ap-rx-submit');
     btn.disabled = true; btn.textContent = '复核中…';
     try {
@@ -1685,7 +1689,7 @@ function showWelcome(opts) {
   const c = openDialog(offlineDay ? `离线模式提醒（第 ${offlineDay} 天）` : '欢迎来到柳州模拟器 Expansion', `
     <div class="sec"><h2 style="font-size:16px;margin-bottom:8px">柳州模拟器 · Liuzhou Nerves Expansion</h2>
       ${offlineDay ? `<div class="warn" style="margin-bottom:10px">⚠ 你当前处于<b>离线模式</b>（第 ${offlineDay} 天）：AI 病例、处方点评、用药助手、量表评定不可用，评价退回规则引擎。配置 API 后即可获得完整玩法。</div>` : ''}
-      <p style="line-height:1.8">这是一款多科室门诊经营游戏（Expansion 实验分支，对应本体 V1.4.15e）。部分功能（AI 病例、处方点评、用药助手、非精神科生成）需要调用大模型 API。<br>
+      <p style="line-height:1.8">这是一款多科室门诊经营游戏（Expansion 实验分支，对应本体 V1.4.15f）。部分功能（AI 病例、处方点评、用药助手、非精神科生成）需要调用大模型 API。<br>
       请先配置身份/API；关闭本向导后会回到<b>科室选择</b>。</p>
       <p style="line-height:1.8">申请测试密钥或有反馈意见：可发邮件至 <a href="mailto:huangjr26@outlook.com">huangjr26@outlook.com</a>、<a href="mailto:tuberosum@foxmail.com">tuberosum@foxmail.com</a>（不常查看邮箱，建议两个邮箱都发；申请测试密钥请提供通信方式和个人基本信息）。</p></div>
     <div class="sec">
@@ -1817,10 +1821,26 @@ function bootWizardDone() {
 }
 
 /* ---------------- 初始化 ---------------- */
+let autoUpdateShown = false;
+async function autoCheckUpdate() {
+  if (autoUpdateShown) return;
+  try {
+    const r = await api('/update');
+    if (!r || !r.ok || !r.hasUpdate) return;
+    autoUpdateShown = true;
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+    const c = openDialog('发现新版本', `<div class="sec"><p style="line-height:1.8">检测到新版本 <b>${esc(r.latest || '')}</b>（当前 ${esc(r.current || APP_VER)}）。<br>可以前往 GitHub 发布页查看更新内容。</p></div>
+      <div class="rx-foot"><span style="flex:1"></span><button id="upd-open" class="btn primary">查看发布页</button><button id="upd-close" class="btn">稍后再说</button></div>`);
+    const dlg = c.closest('.dialog');
+    if (dlg) { dlg.style.width = 'min(460px, 94vw)'; dlg.style.height = 'auto'; dlg.style.minHeight = '0'; }
+    c.querySelector('#upd-close').onclick = closeDialog;
+    c.querySelector('#upd-open').onclick = () => { if (r.html_url) window.open(r.html_url, '_blank', 'noopener'); closeDialog(); };
+  } catch (e) { /* 离线/网络失败静默，不打扰游戏 */ }
+}
 async function boot() {
   const r = await api('/state');
   S = r.state; CFG = r.config; CNY = r.cny; TESTKEY = r.testkey || TESTKEY;
-  APP_VER = r.ver || ''; APP_NAME = r.verName || ''; APP_EDITION = r.edition || 'Liuzhou Nerves Expansion'; APP_BASE_VERSION = r.baseVersion || 'V1.4.15e';
+  APP_VER = r.ver || ''; APP_NAME = r.verName || ''; APP_EDITION = r.edition || 'Liuzhou Nerves Expansion'; APP_BASE_VERSION = r.baseVersion || 'V1.4.15f';
   const verEl = $('#ver'); if (verEl) verEl.textContent = APP_EDITION + ' ' + (r.ver || '') + (r.verName ? ' (' + r.verName + ')' : '');
   // 分类筛选下拉
   const cf = $('#cat-filter');
@@ -1836,6 +1856,7 @@ async function boot() {
   render(); status('就绪');
   refreshSaves();
   setTimeout(() => maybeShowRevoked(), 500);
+  setTimeout(autoCheckUpdate, 900);
   // Expansion：全新存档先选择科室；选择之前不自动推进到第 1 天
   if (!S.department) { showDepartmentChooser(); return; }
   if (!(S.queue || []).length) { try { const n = await api('/newday'); S = n.state; } catch (e) {} }
@@ -1847,7 +1868,7 @@ async function boot() {
 }
 
 /* ---------------- Expansion：科室选择 ---------------- */
-let APP_EDITION = 'Liuzhou Nerves Expansion', APP_BASE_VERSION = 'V1.4.15e';
+let APP_EDITION = 'Liuzhou Nerves Expansion', APP_BASE_VERSION = 'V1.4.15f';
 async function showDepartmentChooser() {
   if (deptChooserOpen) return;
   deptChooserOpen = true;
@@ -2243,7 +2264,7 @@ $('#m-help-about').onclick = () => {
   const releases = repo + '/releases';
   const c = openDialog('关于', `<div class="sec"><div class="tx" style="line-height:1.9"><b>柳州模拟器 · Liuzhou Nerves Expansion</b><br>
     版本：${APP_VER || ''}${APP_NAME ? ' (' + APP_NAME + ')' : ''}<br>
-    对应本体：Liuzhou Nerves ${APP_BASE_VERSION || 'V1.4.15e'}（选择精神科时内容与本体的该版本一致）<br>
+    对应本体：Liuzhou Nerves ${APP_BASE_VERSION || 'V1.4.15f'}（选择精神科时内容与本体的该版本一致）<br>
     这是独立实验分支：非精神科科室的基础用药/处置/检查由 LLM 生成，整体仍在早期阶段，欢迎反馈。<br>
     一款精神科/多科室门诊处方与经营模拟游戏；内容均为虚构，不构成任何医疗建议。<br>背景图片来源于网络，版权归原作者及权利方所有；如涉侵权请联系删除，我们深表歉意。<br>
     申请测试密钥或反馈意见：<a href="mailto:huangjr26@outlook.com">huangjr26@outlook.com</a>、<a href="mailto:tuberosum@foxmail.com">tuberosum@foxmail.com</a>（不常查看邮箱，建议两个邮箱都发；申请测试密钥请提供通信方式和个人基本信息）。<br>
