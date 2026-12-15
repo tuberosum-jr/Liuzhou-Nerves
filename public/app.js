@@ -818,6 +818,8 @@ function refreshPatientSections(p) {
 }
 
 function openPatient(p) {
+  const dupDlg = dlgStack.find((d) => d.dataset && d.dataset.pid === p.pid);
+  if (dupDlg) { bringFront(dupDlg); return; }
   const head = `<div class="mh"><h3>${p.name} <span class="hint">${p.pid}</span></h3>
       <div class="meta">${p.age} 岁 · ${p.sex} · ${p.job} ｜ ${p.econ.ins}｜月入约 ${p.econ.inc} 元｜自费承受 ${p.econ.self} ｜ ${p.cx >= 6 ? '复杂病例' : '普通病例'} ｜ ${p.src === 'ai' ? 'AI 生成' : '病例库'}</div></div>`;
   if (p.done && p.rx) return showSettled(p, head);
@@ -881,6 +883,7 @@ function openPatient(p) {
         <button id="rx-go" class="btn primary">开方结算</button>
         <button id="rx-cancel" class="btn">关闭</button></div>
     </div>`);
+  const _pd = c.closest('.dialog'); if (_pd) _pd.dataset.pid = p.pid;
   c.querySelector('#rx-cancel').onclick = closeDialog;
   c.querySelector('#rx-add').onclick = () => addRxRow();
   c.querySelector('#svc-add').onclick = () => addSvcRow();
@@ -982,6 +985,8 @@ async function askPatient(p) {
 }
 
 function showSettled(p, head) {
+  const dupDlg = dlgStack.find((d) => d.dataset && d.dataset.pid === p.pid);
+  if (dupDlg) { bringFront(dupDlg); return; }
   const r = p.rx;
   const bd = r.breakdown || null;
   const rows = r.items.map((it) => {
@@ -1044,6 +1049,7 @@ function showSettled(p, head) {
         ${!r.appealed ? '<button id="rx-appeal" class="btn">申诉评价</button>' : ''}
         <button id="rx-close2" class="btn primary">关闭</button></div>
     </div>`);
+  const _sd = c.closest('.dialog'); if (_sd) _sd.dataset.pid = p.pid;
   c.querySelector('#rx-close2').onclick = closeDialog;
   const ab = c.querySelector('#rx-appeal');
   if (ab) ab.onclick = () => appealRx(p);
@@ -1252,9 +1258,26 @@ async function doPrescribe(p) {
           <button id="go-close" class="btn">知道了</button></div>`);
       c.querySelector('#go-close').onclick = closeDialog;
       c.querySelector('#go-pharm').onclick = () => {
+        const dm = String(e.message || '').match(/^(.+?)（[^（）]*）库存不足/);
+        const drugName = dm ? dm[1] : '';
         closeDialog();
         const tab = document.querySelector('.tab[data-tab="pharmacy"]');
         if (tab) tab.click();
+        if (drugName) {
+          const search = $('#drug-search'); if (search) search.value = drugName;
+          const cf = $('#cat-filter'); if (cf) cf.value = '';
+          renderDrugs();
+          // 把匹配该药品的行置于药房列表最上方
+          const rows = [...document.querySelectorAll('#drug-table tbody tr')];
+          const exact = rows.find((tr) => (tr.querySelector('td')?.textContent || '').trim() === drugName);
+          if (exact) {
+            const tb = exact.parentElement;
+            rows.filter((tr) => tr !== exact && (tr.querySelector('td')?.textContent || '').trim() === drugName).forEach((tr) => tb.prepend(tr));
+            tb.prepend(exact);
+          }
+          const wrap = document.querySelector('#tab-pharmacy .tablewrap');
+          if (wrap) wrap.scrollTop = 0;
+        }
       };
     }
   }
