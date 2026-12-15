@@ -13,6 +13,11 @@
 - 写入后提示 `testkey.txt` 必须与 `server.js` 在同一目录，且需要重启游戏服务才会加载
 - 说明：`make-testkey.js/bat` 随源码包和便携包分发；如果你手动复制了服务器、`lib`、`public` 但没有带这两个文件和 node 运行时，就无法生成测试密钥——请使用完整发行包或同时带上 `make-testkey.bat`、`make-testkey.js`、`node\node.exe`
 
+### 联系方式（同版本内更新）
+- 在「帮助 → 关于」「欢迎向导」「玩法说明」、README 与便携版使用说明加入联系邮箱：`huangjr26@outlook.com`、`tuberosum@foxmail.com`
+- 申请测试密钥或反馈意见可发邮件；不常查看邮箱，建议两个邮箱都发一遍；申请测试密钥请提供通信方式和个人基本信息
+- 同版本内更新（Expansion V0.0.4），不提升版本号
+
 ## Expansion V0.0.3 · 2026-12-15 23:10
 
 **对应本体：Liuzhou Nerves V1.4.15c（Hydram Pump）**
