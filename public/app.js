@@ -1854,29 +1854,36 @@ if ($('#btn-fetch-models')) {
         const dl = $('#cfg-model-list');
         dl.innerHTML = r.models.map((m) => `<option value="${String(m).replace(/"/g, '&quot;')}"></option>`).join('');
         const sel = $('#cfg-model-select');
-        const cur = $('#cfg-model').value.trim();
+        const typed = $('#cfg-model').value.trim();
+        const savedModel = (CFG && CFG.model) || '';
+        // 以 config.model 为准标注「当前」；测试 Key 模式固定为 deepseek-chat
+        const current = testKeyActive() ? 'deepseek-chat' : (savedModel || typed);
+        const models = r.models.map(String);
         const opts = ['<option value="">— 从已获取的模型中选择 —</option>'];
-        for (const m of r.models) {
-          const esc = String(m).replace(/"/g, '&quot;');
-          opts.push(`<option value="${esc}">${esc}${m === cur ? '（当前）' : ''}</option>`);
+        for (const m of models) {
+          const esc = m.replace(/"/g, '&quot;');
+          opts.push(`<option value="${esc}">${esc}${m === current ? '（当前）' : ''}</option>`);
         }
-        if (cur && !r.models.includes(cur)) opts.push(`<option value="${cur.replace(/"/g, '&quot;')}">${cur}（当前，不在列表）</option>`);
+        if (current && !models.includes(current)) opts.push(`<option value="${current.replace(/"/g, '&quot;')}">${current}（当前，不在列表）</option>`);
+        if (typed && typed !== current && !models.includes(typed)) opts.push(`<option value="${typed.replace(/"/g, '&quot;')}">${typed}（已输入，不在列表）</option>`);
         sel.innerHTML = opts.join('');
-        sel.value = cur || '';
+        sel.value = (typed && models.includes(typed)) ? typed : (current || '');
         if (testKeyActive()) {
           $('#cfg-model').value = 'deepseek-chat'; sel.value = 'deepseek-chat';
-          st.textContent = `获取到 ${r.models.length} 个模型（已填入下拉框）；测试 API 固定使用 deepseek-chat。`;
+          st.textContent = `获取到 ${models.length} 个模型（已填入下拉框）；当前测试 API 固定使用 deepseek-chat${models.includes('deepseek-chat') ? '' : '（不在返回列表，已在选项中补上）'}。`;
         } else {
-          st.textContent = `获取到 ${r.models.length} 个模型：可在「已获取模型」下拉框选择，或在「模型」框继续手动填写。`;
-          if (!cur) { $('#cfg-model').value = r.models[0]; sel.value = r.models[0]; }
-          else if (!r.models.includes(cur)) {
-            const first = r.models[0];
-            const ok = await uiConfirm('切换模型', `获取到 ${r.models.length} 个模型，但当前模型 ${cur} 不在列表中。\n是否切换为 ${first}？`);
+          st.textContent = `获取到 ${models.length} 个模型：可在「已获取模型」下拉框选择，或在「模型」框继续手动填写。`;
+          if (!typed) {
+            $('#cfg-model').value = current || models[0];
+            sel.value = $('#cfg-model').value;
+          } else if (current && !models.includes(current)) {
+            const first = models[0];
+            const ok = await uiConfirm('切换模型', `获取到 ${models.length} 个模型，但当前模型 ${current} 不在列表中。\n是否切换为 ${first}？`);
             if (ok) { $('#cfg-model').value = first; sel.value = first; }
-            else { sel.value = ''; }
+            else { sel.value = current; }
           }
         }
-        toast(`获取到 ${r.models.length} 个模型`);
+        toast(`获取到 ${models.length} 个模型`);
       } else {
         st.textContent = '获取失败：' + ((r && r.error) || '该服务未返回模型列表，可手动填写模型名');
         toast('获取模型失败', true);

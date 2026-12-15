@@ -39,7 +39,7 @@ const slotPath = (n) => path.join(SAVES_DIR, `slot${Math.max(1, Math.min(SLOT_CO
 const readSlot = (n) => { try { return JSON.parse(fs.readFileSync(slotPath(n), 'utf8')); } catch (e) { return null; } };
 const TESTKEY_FILE = path.join(DIR, 'testkey.txt');
 const CNY_PER_CYEN = 2.682;
-const APP_VERSION = 'V1.4.13c';
+const APP_VERSION = 'V1.4.13d';
 const VER_NAME = 'Sodium-Potassium Pump';
 
 /* 测试密钥 v2：<前缀>#<base64url(密文)>.<base64url(HMAC-8)>
@@ -1128,6 +1128,8 @@ function verdictOf(severity) {
 /* 生成一份仿真红头文书（结构化，前端渲染红头格式） */
 async function auditDoc(st, r) {
   const pct = (v) => (v * 100).toFixed(1) + '%';
+  const CN = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五'];
+  const cnNum = (i) => CN[i] || String(i + 1);
   const seq = String((st.audit.history || []).length + 1).padStart(3, '0');
   const year = new Date().getFullYear();
   const names = ['李伟', '陈静', '黄海涛', '韦晓东', '覃丽', '周敏', '陆明'];
@@ -1169,7 +1171,8 @@ async function auditDoc(st, r) {
     note: '（本文书为游戏内模拟内容，不具备任何法律效力。）',
   };
   if (r.complaints) {
-    doc.sections[1].p.push(`（${['四', '五', '六'][doc.sections[1].p.length - 3] || '多'}）本期收到患者投诉 ${r.complaints} 件：${(r.complaintTexts || []).join('；')}。`);
+    const ci = doc.sections[1].p.length;
+    doc.sections[1].p.push(`（${cnNum(ci)}）本期收到患者投诉 ${r.complaints} 件：${(r.complaintTexts || []).join('；')}。`);
     doc.sections[2].p[0] += '患者投诉已计入问题指数。';
   }
   // AI 撰写：具体案例、带情绪的评析、针对性整改（失败则保留模板）
@@ -1179,13 +1182,14 @@ async function auditDoc(st, r) {
       const top = periodRx.slice().sort((x, y) => ((y.danger ? 1 : 0) - (x.danger ? 1 : 0)) || ((y.aeScore || 0) - (x.aeScore || 0))).slice(0, 4);
       const caseLines = top.map((x) => `第${x.day}天 ${x.patient || x.pid}：${x.detail || x.name}${x.danger ? '｜【严重安全风险】' : ''}${x.aeText ? '｜' + x.aeText : ''}`).join('\n') || '（无）';
       const c = await llm([
-        { role: 'system', content: '你是鱼峰区卫健委稽查组报告执笔人。写正式行政执法文书，文风平实、具体、克制。严禁AI腔：不得使用"值得注意的是、综上所述、不难看出、深刻体现、彰显、充分说明、旨在、赋能、进一步规范"等套话和排比空话。必须写具体事实：抽查日期范围、处方张数、患者标识与诊断、药名剂量频次、具体违规点和对应规范依据；可有一两句评价语气（严厉或惋惜），但必须紧贴事实。不同报告在结构、称呼与段落安排上要有变化，不要每篇同一模板。不得编造未提供的数据。严禁提及"评分、分数、指数、算法、游戏机制、评价等级"。只输出 JSON：{"cases":[{"patient":"第X天 #Pxxx 姓名","summary":"违规事实（含药名、剂量与问题）"}],"analysis":"150-300字稽查组评析：先事实与依据，再评价，可点名病例，语气自然","requirements":["针对性整改要求1","2","3"]}' },
-        { role: 'user', content: `汇总：区间第${r.from}–${r.to}日，${r.rxCount}张处方；目录外金额占比${(r.outAmountRatio * 100).toFixed(1)}%；不良事件${r.aeCount}起；DRG/DIP 总金额超标准 ${r.drgCases || 0} 例（超支 ${(r.drgOverTotal || 0).toFixed(2)} cyen）；医保报销超额拒付 ${r.insCases || 0} 例（拒付 ${(r.insRejectedTotal || 0).toFixed(2)} cyen）；患者投诉${r.complaints || 0}件；处理意见：${r.verdict}，罚款 ${r.fine}，记分 ${r.repLoss}。\n处方明细：\n${caseLines}\n\n写作要求：机关公文口吻，少空话、多具体事实与患者细节；不要用固定开场白，段落顺序可围绕本次最突出的问题安排。` },
+        { role: 'system', content: '你是鱼峰区卫健委稽查组报告执笔人。写正式行政执法文书，文风平实、具体、克制。严禁AI腔：不得使用"值得注意的是、综上所述、不难看出、深刻体现、彰显、充分说明、旨在、赋能、进一步规范"等套话和排比空话。必须写具体事实：抽查日期范围、处方张数、患者标识与诊断、药名剂量频次、具体违规点和对应规范依据；可有一两句评价语气（严厉或惋惜），但必须紧贴事实。不同报告在结构、称呼与段落安排上要有变化，不要每篇同一模板。若涉及患者投诉（尤其态度/沟通类），评析与整改要求必须分别回应：既谈合理用药、目录外与不良事件，也要谈医患沟通、服务态度与投诉处理，不能只写处方审核。不得编造未提供的数据。严禁提及"评分、分数、指数、算法、游戏机制、评价等级"。只输出 JSON：{"cases":[{"patient":"第X天 #Pxxx 姓名","summary":"违规事实（含药名、剂量与问题）"}],"analysis":"150-300字稽查组评析：先事实与依据，再评价，可点名病例与投诉类型，语气自然","requirements":["针对性整改要求1","2","3"]}' },
+        { role: 'user', content: `汇总：区间第${r.from}–${r.to}日，${r.rxCount}张处方；目录外金额占比${(r.outAmountRatio * 100).toFixed(1)}%；不良事件${r.aeCount}起；DRG/DIP 总金额超标准 ${r.drgCases || 0} 例（超支 ${(r.drgOverTotal || 0).toFixed(2)} cyen）；医保报销超额拒付 ${r.insCases || 0} 例（拒付 ${(r.insRejectedTotal || 0).toFixed(2)} cyen）；患者投诉${r.complaints || 0}件${r.complaints ? '（' + (r.complaintTexts || []).join('；') + '）' : ''}；处理意见：${r.verdict}，罚款 ${r.fine}，记分 ${r.repLoss}。\n处方明细：\n${caseLines}\n\n写作要求：机关公文口吻，少空话、多具体事实与患者细节；不要用固定开场白，段落顺序可围绕本次最突出的问题安排；投诉里若有态度/沟通问题，整改要求要另列一条（医患沟通/服务态度/投诉处理）。` },
       ], { temp: 0.85 });
       const j = parseJSON(c);
       if (j) {
         if (Array.isArray(j.cases) && j.cases.length) {
-          doc.sections[1].p.push('（五）典型案例：');
+          const k = doc.sections[1].p.length;
+          doc.sections[1].p.push(`（${cnNum(k)}）典型案例：`);
           j.cases.slice(0, 4).forEach((cs, i) => {
             if (cs && cs.patient) doc.sections[1].p.push(`${i + 1}. ${cs.patient}：${cs.summary || ''}`);
           });
@@ -1200,6 +1204,15 @@ async function auditDoc(st, r) {
         }
       }
     } catch (e) { /* 保留模板 */ }
+  }
+  // 有态度/沟通类投诉时，整改要求必须有对应条目；AI 未写到则补一条
+  if (r.complaintKinds && (r.complaintKinds.difficult || 0) > 0) {
+    const base = doc.sections[3].p;
+    if (!base.some((t) => /沟通|态度|服务/.test(t))) {
+      const deadline = base.pop() || '';
+      base.push('（四）针对患者反映的医患沟通与服务态度问题开展专项整改，明确投诉接待、处理与回访责任；');
+      if (deadline) base.push('（五）' + deadline.replace(/^（[一二三四五六七八九十]+）/, ''));
+    }
   }
   return doc;
 }
@@ -1335,9 +1348,16 @@ async function runAudit(st) {
   const from = Math.max(1, st.day - 30);
   const to = Math.max(from, st.day - 1);
   const m = auditMetrics(st, from, to, { threshold: 0.33, aeDiv: 20 });
-  // 患者投诉：本次稽查包含的投诉会加重问题指数
+  // 患者投诉：按投诉类型区分权重（态度/沟通类权重较低，用药合理性类更高）
   const comps = (st.complaints || []).filter((c) => c.day >= from && c.day <= to);
-  if (comps.length) m.severity = Math.min(1, m.severity + 0.1);
+  const cLabel = (k) => ({ side: '副作用', ineff: '疗效差', price: '费用高', difficult: '态度沟通' }[k] || '其他');
+  if (comps.length) {
+    const med = comps.filter((c) => c.kind !== 'difficult').length;
+    const att = comps.filter((c) => c.kind === 'difficult').length;
+    m.severity = Math.min(1, m.severity + Math.min(0.3, med * 0.1) + Math.min(0.15, att * 0.05));
+  }
+  const complaintKinds = { side: 0, ineff: 0, price: 0, difficult: 0, other: 0 };
+  comps.forEach((c) => { if (complaintKinds[c.kind] != null) complaintKinds[c.kind] += 1; else complaintKinds.other += 1; });
   const { verdict, fine, repLoss } = verdictOf(m.severity);
   const capped = Math.max(0, Math.min(fine, Math.round(Math.max(0, st.cash))));
   st.cash = round2(Math.max(0, st.cash - capped));
@@ -1354,7 +1374,8 @@ async function runAudit(st) {
     insRejectedTotal: round2(m.insRejectedTotal || 0), insCases: m.insCases || 0,
     verdict, fine: capped, repLoss, appealed: false,
     complaints: comps.length,
-    complaintTexts: comps.map((c) => `第 ${c.day} 天 ${c.pid}（${c.kind === 'side' ? '副作用' : c.kind === 'ineff' ? '疗效差' : '费用高'}）`),
+    complaintKinds,
+    complaintTexts: comps.map((c) => `第 ${c.day} 天 ${c.pid}（${cLabel(c.kind)}）${String(c.text || '').trim() ? '：' + String(c.text).trim() : ''}`),
   };
   report.doc = await auditDoc(st, report);
   report.text = docToText(report.doc);
