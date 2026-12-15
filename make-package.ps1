@@ -87,6 +87,11 @@ $readme = @'
 六、图片声明
   - 背景图片来源于网络/动画截图，版权归原作者及权利方所有
   - 仅作个人学习与非商业演示；如涉侵权请联系删除，我们深表歉意
+
+七、联系与申请测试密钥
+  - 邮箱：huangjr26@outlook.com、tuberosum@foxmail.com
+  - 申请测试密钥或有反馈意见可发邮件；不常查看邮箱，建议两个邮箱都发一遍
+  - 申请测试密钥请提供通信方式和个人基本信息（称呼、所在地区/学校或单位、申请用途等）
 '@
 [IO.File]::WriteAllText((Join-Path $out '使用说明.txt'), ($readme -replace "`r?`n", "`r`n"), (New-Object System.Text.UTF8Encoding($true)))
 

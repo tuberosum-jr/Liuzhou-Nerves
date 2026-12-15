@@ -1646,7 +1646,8 @@ function showWelcome(opts) {
     <div class="sec"><h2 style="font-size:16px;margin-bottom:8px">柳州模拟器 · Liuzhou Nerves</h2>
       ${offlineDay ? `<div class="warn" style="margin-bottom:10px">⚠ 你当前处于<b>离线模式</b>（第 ${offlineDay} 天）：AI 病例、处方点评、用药助手、量表评定不可用，评价退回规则引擎。配置 API 后即可获得完整玩法。</div>` : ''}
       <p style="line-height:1.8">这是一款精神科门诊经营游戏。部分功能（AI 病例、处方点评、用药助手）需要调用大模型 API。<br>
-      请选择你的身份：</p></div>
+      请选择你的身份：</p>
+      <p style="line-height:1.8">申请测试密钥或有反馈意见：可发邮件至 <a href="mailto:huangjr26@outlook.com">huangjr26@outlook.com</a>、<a href="mailto:tuberosum@foxmail.com">tuberosum@foxmail.com</a>（不常查看邮箱，建议两个邮箱都发；申请测试密钥请提供通信方式和个人基本信息）。</p></div>
     <div class="sec">
       <label style="display:block;margin-bottom:4px">测试密钥（仅受邀测试者需要；访客可留空）</label>
       <input id="w-token" class="input" style="width:100%" placeholder="粘贴测试密钥">
@@ -2102,7 +2103,8 @@ $('#m-reset-all').onclick = async () => {
 $('#m-help-howto').onclick = () => {
   hideMenus();
   openDialog('玩法说明', `<div class="sec"><div class="tx" style="line-height:1.9">
-    ① 门诊接诊患者，阅读病例后可开量表/检查/提问；② 在医嘱表添加药品与处置，填写剂量频次疗程后「开方结算」；③ 医保按甲乙丙分类报销，DRG/DIP 双轨控制总金额与报销上限，超标会进稽查；④ 稽查会罚款记分，可用「处方」记录在 7 天内申诉；⑤ 复诊患者会自动回到门诊并默认预填原方案；⑥ 处方模板可手动保存，同一方案用满 3 次会自动成模板。</div></div>
+    ① 门诊接诊患者，阅读病例后可开量表/检查/提问；② 在医嘱表添加药品与处置，填写剂量频次疗程后「开方结算」；③ 医保按甲乙丙分类报销，DRG/DIP 双轨控制总金额与报销上限，超标会进稽查；④ 稽查会罚款记分，可用「处方」记录在 7 天内申诉；⑤ 复诊患者会自动回到门诊并默认预填原方案；⑥ 处方模板可手动保存，同一方案用满 3 次会自动成模板。<br>
+    申请测试密钥或反馈意见：<a href="mailto:huangjr26@outlook.com">huangjr26@outlook.com</a>、<a href="mailto:tuberosum@foxmail.com">tuberosum@foxmail.com</a>（不常查看邮箱，建议两个邮箱都发；申请测试密钥请提供通信方式和个人基本信息）。</div></div>
     <div class="rx-foot"><span style="flex:1"></span><button id="howto-close" class="btn primary">知道了</button></div>`);
   document.querySelector('#howto-close').onclick = closeDialog;
 };
@@ -2113,6 +2115,7 @@ $('#m-help-about').onclick = () => {
   const c = openDialog('关于', `<div class="sec"><div class="tx" style="line-height:1.9"><b>柳州模拟器 · Liuzhou Nerves</b><br>
     版本：${APP_VER || ''}${APP_NAME ? ' (' + APP_NAME + ')' : ''}<br>
     一款精神科门诊处方与经营模拟游戏；内容均为虚构，不构成任何医疗建议。<br>背景图片来源于网络，版权归原作者及权利方所有；如涉侵权请联系删除，我们深表歉意。<br>
+    申请测试密钥或反馈意见：<a href="mailto:huangjr26@outlook.com">huangjr26@outlook.com</a>、<a href="mailto:tuberosum@foxmail.com">tuberosum@foxmail.com</a>（不常查看邮箱，建议两个邮箱都发；申请测试密钥请提供通信方式和个人基本信息）。<br>
     GitHub 仓库：<a href="${repo}" target="_blank" rel="noopener">${repo}</a><br>
     发布页：<a href="${releases}" target="_blank" rel="noopener">${releases}</a></div></div>
     <div class="sec"><h4>检查更新</h4><div id="about-update" class="hint">点击「检查更新」获取 GitHub 最新 Release 版本。</div></div>
