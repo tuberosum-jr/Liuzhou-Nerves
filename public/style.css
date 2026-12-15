@@ -210,7 +210,7 @@ input[type=checkbox] { vertical-align: -2px; }
 .toast {
   position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
   background: #ffffe1; border: 1px solid #000; padding: 8px 16px;
-  font-size: 12px; z-index: 99; box-shadow: 3px 3px 0 rgba(0,0,0,.3); max-width: 80vw;
+  font-size: 12px; z-index: 2147483000; box-shadow: 3px 3px 0 rgba(0,0,0,.3); max-width: 80vw;
 }
 .toast.hidden { display: none; }
 .toast.bad { background: #ffe1e1; }

@@ -41,7 +41,7 @@ const slotPath = (n) => path.join(SAVES_DIR, `slot${Math.max(1, Math.min(SLOT_CO
 const readSlot = (n) => { try { return JSON.parse(fs.readFileSync(slotPath(n), 'utf8')); } catch (e) { return null; } };
 const TESTKEY_FILE = path.join(DIR, 'testkey.txt');
 const CNY_PER_CYEN = 2.682;
-const APP_VERSION = 'V1.4.15e';
+const APP_VERSION = 'V1.4.15f';
 const VER_NAME = 'Hydram Pump';
 
 /* 测试密钥 v2：<前缀>#<base64url(密文)>.<base64url(HMAC-8)>
@@ -1807,7 +1807,7 @@ const server = http.createServer(async (req, res) => {
     if (!pt || !pt.rx || !pt.done) return send(res, 400, { error: '找不到已结算的处方' });
     if (pt.rx.appealed) return send(res, 400, { error: '该处方已申诉过' });
     if (state.day - Number(pt.rx.day) > 7) return send(res, 400, { error: '已超过 7 天申诉时限' });
-    const reasonTxt = String(reason || '').trim().slice(0, 800);
+    const reasonTxt = String(reason || '').trim();   // 处方评价申诉不限制字数（不再截断 800 字）
     if (!reasonTxt) return send(res, 400, { error: '请填写申诉理由' });
     const old = pt.rx.ev;
     let judge = null;

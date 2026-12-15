@@ -114,8 +114,12 @@ function toast(msg, bad = false) {
 function status(msg) { $('#status-text').textContent = msg; }
 
 /* ---------------- 浮动窗口（拖动 / 缩放 / 置顶） ---------------- */
-let zTop = 10;
-function bringFront(el) { el.style.zIndex = String(++zTop); }
+let zTop = 10, dialogZ = 1000;
+function bringFront(el) {
+  // 弹窗独立使用更高的层级，避免被主窗口/菜单压住；toast 在 CSS 中置顶
+  if (el.classList && el.classList.contains('dialog')) el.style.zIndex = String(++dialogZ);
+  else el.style.zIndex = String(++zTop);
+}
 function saveGeom(el, key) {
   if (!key) return;
   localStorage.setItem(key, JSON.stringify({
@@ -1065,7 +1069,7 @@ async function appealRx(p) {
   dlg.querySelector('#ap-rx-cancel').onclick = closeDialog;
   dlg.querySelector('#ap-rx-submit').onclick = async () => {
     const reason = dlg.querySelector('#ap-rx-reason').value.trim();
-    if (reason.length < 10) return toast('申诉理由太短，至少写 10 个字', true);
+    if (!reason) return toast('请填写申诉理由', true);
     const btn = dlg.querySelector('#ap-rx-submit');
     btn.disabled = true; btn.textContent = '复核中…';
     try {
@@ -1800,6 +1804,22 @@ function bootWizardDone() {
 }
 
 /* ---------------- 初始化 ---------------- */
+let autoUpdateShown = false;
+async function autoCheckUpdate() {
+  if (autoUpdateShown) return;
+  try {
+    const r = await api('/update');
+    if (!r || !r.ok || !r.hasUpdate) return;
+    autoUpdateShown = true;
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+    const c = openDialog('发现新版本', `<div class="sec"><p style="line-height:1.8">检测到新版本 <b>${esc(r.latest || '')}</b>（当前 ${esc(r.current || APP_VER)}）。<br>可以前往 GitHub 发布页查看更新内容。</p></div>
+      <div class="rx-foot"><span style="flex:1"></span><button id="upd-open" class="btn primary">查看发布页</button><button id="upd-close" class="btn">稍后再说</button></div>`);
+    const dlg = c.closest('.dialog');
+    if (dlg) { dlg.style.width = 'min(460px, 94vw)'; dlg.style.height = 'auto'; dlg.style.minHeight = '0'; }
+    c.querySelector('#upd-close').onclick = closeDialog;
+    c.querySelector('#upd-open').onclick = () => { if (r.html_url) window.open(r.html_url, '_blank', 'noopener'); closeDialog(); };
+  } catch (e) { /* 离线/网络失败静默，不打扰游戏 */ }
+}
 async function boot() {
   const r = await api('/state');
   S = r.state; CFG = r.config; CNY = r.cny; TESTKEY = r.testkey || TESTKEY;
@@ -1824,6 +1844,7 @@ async function boot() {
   if (CFG && CFG.locked) showUnlockDialog();
   else if (CFG && CFG.plainKey) showSetMasterDialog();
   else if (!CFG || !CFG.hasKey) showWelcome();
+  setTimeout(autoCheckUpdate, 900);
 }
 function showUnlockDialog() {
   const c = openDialog('解锁 API Key', `
