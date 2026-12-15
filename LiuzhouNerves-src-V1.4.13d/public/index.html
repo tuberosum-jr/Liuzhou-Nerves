@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>柳州模拟器</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="bglayer show" id="bgA" style="background-image:url('bg/3.jpg')"></div>
+<div class="bglayer" id="bgB"></div>
+<div class="bgshade"></div>
+<div class="desktop">
+  <div class="window">
+    <div class="titlebar">
+      <span class="ico">🏥</span>
+      <span class="title">柳州模拟器</span>
+      <div class="wbtns">
+        <button class="wb">–</button><button class="wb">□</button><button class="wb close">✕</button>
+      </div>
+    </div>
+
+    <div class="menubar">
+      <span id="menu-file">文件(F) ▾</span><span id="menu-view">查看(V) ▾</span>
+      <span id="menu-dev">开发者(D) ▾</span>
+      <span id="menu-help">帮助(H) ▾</span>
+      <div id="file-menu" class="dropdown hidden">
+        <button id="m-newday" type="button">下一天</button>
+        <button id="m-saves" type="button">存档与读取…</button>
+        <button id="m-wizard" type="button">重新运行启动向导</button>
+        <button id="m-reset" type="button">重新开档（保留 API 配置）</button>
+        <button id="m-reset-all" type="button">完全重置（含 API Key）</button>
+        <button id="m-refresh" type="button">刷新页面</button>
+      </div>
+      <div id="view-menu" class="dropdown hidden">
+        <button id="m-close-all" type="button">关闭所有弹窗</button>
+        <button id="m-reset-layout" type="button">恢复默认窗口布局</button>
+      </div>
+      <div id="dev-menu" class="dropdown hidden">
+        <button id="dev-audit" type="button">现在触发稽查（测试专用）</button>
+        <button id="dev-changelog" type="button">更新日志</button>
+      </div>
+      <div id="help-menu" class="dropdown hidden">
+        <button id="m-help-howto" type="button">玩法说明</button>
+        <button id="m-help-about" type="button">关于本游戏</button>
+      </div>
+    </div>
+
+    <div class="hudbar">
+      <span>第 <b id="hud-day">1</b> 天</span>
+      <span>现金 <b id="hud-cash">0</b> cyen</span>
+      <span>声望 <b id="hud-rep">50</b></span>
+      <span>累计处方 <b id="hud-rx">0</b></span>
+      <span>今日号源 <b id="hud-slots">1</b></span>
+      <span>平均评价 <b id="hud-avg">—</b></span>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="clinic">门诊</button>
+      <button class="tab" data-tab="pharmacy">药房</button>
+      <button class="tab" data-tab="follow">复诊</button>
+
+      <button class="tab" data-tab="scales">量表</button>
+      <button class="tab" data-tab="tests">检查</button>
+      <button class="tab" data-tab="audit">稽查</button>
+      <button class="tab" data-tab="stats">统计</button>
+      <button class="tab" data-tab="assist">用药助手</button>
+      <button class="tab" data-tab="settings">设置</button>
+    </div>
+
+    <div class="content">
+      <!-- 门诊 -->
+      <section id="tab-clinic" class="panel active">
+        <div class="bar">
+          <span id="clinic-hint">今天没有患者，点击「下一天」开始接诊。</span>
+          <button id="btn-newday" class="btn primary">下一天 »</button>
+        </div>
+        <div id="patient-list" class="plist"></div>
+        <div class="subtitle">门诊处方记录（7 天内可申诉）</div>
+        <div id="rx-list" class="logbox"></div>
+        <div id="day-log" class="logbox"></div>
+      </section>
+
+      <!-- 药房 -->
+      <section id="tab-pharmacy" class="panel">
+        <div class="bar">
+          <span>药房库存</span>
+          <span class="spacer"></span>
+          <select id="cat-filter" class="input"><option value="">全部分类</option></select>
+          <input id="drug-search" class="input" placeholder="搜索药名；没有的药可直接引进…">
+          <button id="btn-intro" class="btn">引进新药…</button>
+          <button id="btn-reclass-all" class="btn">整理引进药类目</button>
+        </div>
+        <div class="tablewrap">
+          <table id="drug-table" class="listview">
+            <thead><tr><th>药品</th><th>分类</th><th>规格</th><th>等级</th><th>医保</th><th>管制</th><th>售价</th><th>进价</th><th>库存</th><th>操作</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 复诊 -->
+      <section id="tab-follow" class="panel">
+        <div class="bar"><span>复诊安排</span></div>
+        <div class="tablewrap">
+          <table class="listview"><thead><tr><th>复诊日</th><th>门诊号</th><th>姓名</th><th>诊断</th><th>方案</th><th>状态</th></tr></thead>
+            <tbody id="follow-body"></tbody></table>
+        </div>
+      </section>
+
+      <!-- 量表 -->
+      <section id="tab-scales" class="panel">
+        <div class="bar">
+          <span>量表库</span><span class="spacer"></span>
+          <span class="hint">引进目录外量表：30 cyen（AI 生成条目与分级）</span>
+          <input id="scale-name" class="input" placeholder="量表名，如 HAMA、MADRS">
+          <button id="btn-buy-scale" class="btn">引进…</button>
+        </div>
+        <div class="tablewrap">
+          <table class="listview"><thead><tr><th>量表</th><th>说明</th><th>总分上限</th><th>分级</th><th>来源</th></tr></thead>
+            <tbody id="scale-body"></tbody></table>
+        </div>
+      </section>
+
+      <!-- 检查 -->
+      <section id="tab-tests" class="panel">
+        <div class="bar">
+          <span>检查项目</span><span class="spacer"></span>
+          <span class="hint">引进目录外检查：单次 15–120 cyen；引进费按设备参考价约 3% 折算（最低 500、最高 50 万 cyen）</span>
+          <input id="test-name" class="input" placeholder="搜索检查，或输入新项目名以引进…">
+          <button id="btn-buy-test" class="btn">引进…</button>
+        </div>
+        <div class="tablewrap">
+          <table class="listview"><thead><tr><th>项目</th><th>说明</th><th>医保</th><th>单次费用</th><th>来源</th></tr></thead>
+            <tbody id="test-body"></tbody></table>
+        </div>
+        <p class="hint">检查费由患者支付、医保按甲乙丙系数报销；结果会写入病例并参与处方评价。</p>
+        <div class="subtitle">处置项目</div>
+        <div class="bar">
+          <span>处置目录</span><span class="spacer"></span>
+          <span class="hint">引进新处置：30 cyen（AI 定价与医保分类）</span>
+          <input id="svc-name" class="input" placeholder="搜索处置，或输入新项目名以引进…">
+          <button id="btn-buy-svc" class="btn">引进…</button>
+        </div>
+        <div class="tablewrap">
+          <table class="listview"><thead><tr><th>项目</th><th>说明</th><th>医保</th><th>单价</th><th>使用次数</th><th>来源</th></tr></thead>
+            <tbody id="svc-body"></tbody></table>
+        </div>
+      </section>
+
+      <!-- 稽查 -->
+      <section id="tab-audit" class="panel">
+        <div class="bar"><span>鱼峰区卫健委稽查记录</span><span class="spacer"></span><span class="hint" id="audit-next"></span></div>
+        <div class="tablewrap">
+          <table class="listview"><thead><tr><th>日期</th><th>区间</th><th>金额</th><th>目录外</th><th>不良事件</th><th>指数</th><th>结论</th><th>罚款</th><th>申诉</th></tr></thead>
+            <tbody id="audit-body"></tbody></table>
+        </div>
+        <p class="hint">申诉后由卫健委复核，可能撤销处罚，也可能维持并加重。</p>
+      </section>
+
+
+
+      <!-- 统计 -->
+      <section id="tab-stats" class="panel">
+        <div class="bar"><span>经营统计</span></div>
+        <div id="stats-cards" class="statgrid"></div>
+        <div class="bar">
+          <span>透视分析</span><span class="spacer"></span>
+          <label class="hint">时间
+            <select id="stats-range" class="input">
+              <option value="7">最近 7 天</option>
+              <option value="30">最近 30 天</option>
+              <option value="all">全部</option>
+            </select>
+          </label>
+          <label class="hint">维度
+            <select id="stats-dim" class="input">
+              <option value="按天">按天</option>
+              <option value="按药品">按药品</option>
+              <option value="按诊断">按诊断</option>
+              <option value="按医保类型">按医保类型</option>
+            </select>
+          </label>
+        </div>
+        <div class="tablewrap" style="max-height:320px">
+          <table class="listview" id="stats-pivot-table">
+            <thead><tr><th>组别</th><th>处方数</th><th>收入</th><th>药费</th><th>处置费</th><th>成本</th><th>净利</th><th>医保实付</th><th>患者自付</th><th>均分</th><th>不良事件</th><th>DRG 超支</th><th>医保拒付</th><th>盒数</th></tr></thead>
+            <tbody id="stats-pivot"></tbody>
+          </table>
+        </div>
+        <p class="hint" id="stats-pivot-note">按天：每行是一天；按药品：该药出现的处方数、盒数、药费金额与成本；按诊断/医保：整组汇总。</p>
+        <div class="bar">
+          <span>柱状统计图</span><span class="spacer"></span>
+          <label class="hint">横轴
+            <select id="chart-x" class="input">
+              <option value="日期">日期</option>
+              <option value="处方组合">处方组合</option>
+              <option value="药品">药品</option>
+              <option value="诊断">诊断</option>
+              <option value="医保类型">医保类型</option>
+              <option value="处置项目">处置项目</option>
+            </select>
+          </label>
+          <label class="hint">纵轴
+            <select id="chart-y" class="input">
+              <option value="收入">收入（cyen）</option>
+              <option value="药费">药费（cyen）</option>
+              <option value="成本">成本（cyen）</option>
+              <option value="净利润">净利润（cyen）</option>
+              <option value="处方数">处方数</option>
+              <option value="盒数">盒数</option>
+              <option value="医保实付">医保实付（cyen）</option>
+              <option value="患者自付">患者自付（cyen）</option>
+              <option value="平均评价">平均评价</option>
+              <option value="不良事件数">不良事件数</option>
+            </select>
+          </label>
+        </div>
+        <div id="stats-chart" class="chartbox"></div>
+      </section>
+
+      <!-- 用药助手 -->
+      <section id="tab-assist" class="panel">
+        <div class="bar"><span>AI 用药助手（指南 / 副作用 / 说明书）</span></div>
+        <div class="assist">
+          <div class="assist-in">
+            <textarea id="ask-input" class="input" rows="3" placeholder="例：舍曲林常见副作用？／碳酸锂用药注意？／SSRI 与 TCA 联用风险？"></textarea>
+            <button id="btn-ask" class="btn primary">提问</button>
+          </div>
+          <div class="assist-hint">以指南/共识书面语回答：适应证与治疗地位、用法用量、安全性与监测、禁忌与相互作用、依据。不下直白结论，也不评价你的处方。</div>
+          <div id="ask-answer" class="answer">等待提问…</div>
+          <div class="hint">⚠ AI 生成内容：文献/条文引用可能不准确，管制状态与说明书请以国家药监局最新目录及实物说明书为准。</div>
+        </div>
+      </section>
+
+      <!-- 设置 -->
+      <section id="tab-settings" class="panel">
+        <div class="bar"><span>设置</span></div>
+        <div class="form">
+          <fieldset>
+            <legend>LLM API</legend>
+            <p class="hint">配置后：引进目录外新药自动生成规格价格；处方点评；用药助手可回答完整指南。</p>
+            <label>模型提供商 <select id="cfg-provider" class="input">
+              <option value="">— 选择模型提供商 —</option>
+              <option value="deepseek">DeepSeek（深度求索）</option>
+              <option value="openai">OpenAI</option>
+              <option value="qwen">通义千问（DashScope 兼容模式）</option>
+              <option value="kimi">Moonshot Kimi</option>
+              <option value="zhipu">智谱 GLM</option>
+              <option value="siliconflow">硅基流动 SiliconFlow</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="ollama">Ollama 本地模型</option>
+              <option value="other">其他（自行填写）</option>
+            </select></label>
+            <label>接口地址 <input id="cfg-url" class="input" placeholder="https://api.deepseek.com/v1"></label>
+            <label>API Key <input id="cfg-key" class="input" type="password" placeholder="sk-..."></label>
+            <label>模型 <input id="cfg-model" class="input" list="cfg-model-list" placeholder="deepseek-chat（可手动填写）"><datalist id="cfg-model-list"></datalist></label>
+            <label>已获取模型 <select id="cfg-model-select" class="input"><option value="">— 点「获取模型」后在此选择 —</option></select></label>
+            <div class="rx-foot" style="justify-content:flex-start">
+              <button id="btn-save-cfg" class="btn">保存</button>
+              <button id="btn-fetch-models" class="btn">获取模型</button>
+              <button id="btn-test-api" class="btn">测试连接</button>
+              <span id="cfg-test-result" class="hint"></span>
+            </div>
+            <p class="hint" id="cfg-model-status"></p>
+            <p class="hint" id="cfg-testkey-hint" style="color:#a35a00"></p>
+          </fieldset>
+          <fieldset>
+            <legend>存档槽位（多存档）</legend>
+            <p class="hint">保存会把当前进度写入槽位；读取会覆盖当前进度。共 6 个槽位。</p>
+            <div id="save-slots" class="savelist"></div>
+          </fieldset>
+          <fieldset>
+            <legend>存档</legend>
+            <p class="hint">存档位置：<code>%APPDATA%\LiuzhouNerves</code>（进度 save.json、API 配置 config.json、槽位 saves/）。覆盖游戏文件夹不会丢档；删除该目录后重启即为新档。</p>
+            <p class="hint">重新运行启动向导、重新开档、完全重置已移至顶部菜单「文件」。</p>
+          </fieldset>
+        </div>
+      </section>
+    </div>
+
+    <div class="statusbar"><span id="status-text">就绪</span><span id="ver"></span><span>cyen：1 cyen = 2.682 元</span></div>
+  </div>
+</div>
+
+<!-- 对话框由 app.js 动态创建（可多开） -->
+
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>

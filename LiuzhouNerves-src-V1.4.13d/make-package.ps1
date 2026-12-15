@@ -1,0 +1,100 @@
+﻿# 打包成便携离线版：make-package.ps1
+# 产物：dist\LiuzhouNerves-win64\ 目录 + dist\LiuzhouNerves-win64.zip
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+$dist = Join-Path $root 'dist'
+$out = Join-Path $env:TEMP 'LiuzhouNerves-build'   # 暂存到临时目录，避免 dist 目录被占用
+# 自动寻找 Node：优先本地 node\node.exe，其次 PATH 中的 node
+$nodeExe = Join-Path $root 'node\node.exe'
+if (-not (Test-Path $nodeExe)) {
+  $cmd = Get-Command node -ErrorAction SilentlyContinue
+  if ($cmd) { $nodeExe = $cmd.Source }
+}
+if (-not (Test-Path $nodeExe)) { throw '找不到 node.exe：请先安装 Node.js 或设置 NODE 环境变量' }
+
+if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+New-Item -ItemType Directory -Force -Path $out | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $out 'node') | Out-Null
+
+# 游戏文件（不含存档、配置、测试密钥）
+Copy-Item (Join-Path $root 'server.js') $out
+Copy-Item (Join-Path $root 'public') $out -Recurse
+# 只保留开源仿宋字体 Fandol Fang（附 COPYING/README）；Windows 系统字体 .ttf 不随包分发
+Get-ChildItem (Join-Path $out 'public\fonts') -Filter '*.ttf' -ErrorAction SilentlyContinue | Remove-Item -Force
+Copy-Item (Join-Path $root 'reset.bat') $out
+Copy-Item (Join-Path $root 'make-testkey.js') $out
+Copy-Item (Join-Path $root 'make-testkey.bat') $out
+Copy-Item $nodeExe (Join-Path $out 'node\node.exe')
+
+# 启动器
+$startBat = @'
+@echo off
+cd /d "%~dp0"
+set "NODE=%~dp0node\node.exe"
+if not exist "%NODE%" set "NODE=node"
+netstat -ano | findstr /C:":7788" | findstr /C:"LISTENING" >nul
+if not errorlevel 1 (
+  echo Game is already running. Opening browser...
+  start "" http://localhost:7788
+  exit /b 0
+)
+echo Starting Liuzhou Nerves server...
+start "Liuzhou Nerves Server" /min "%NODE%" server.js
+timeout /t 2 >nul
+start "" http://localhost:7788
+exit /b 0
+'@
+[IO.File]::WriteAllText((Join-Path $out 'start.bat'), ($startBat -replace "`r?`n", "`r`n"), (New-Object System.Text.ASCIIEncoding))
+
+# 使用说明
+$readme = @'
+柳州模拟器 · Liuzhou Nerves（便携离线版）
+================================================
+
+字体说明
+  - 含开源仿宋字体 Fandol Fang（GPLv3 + 字体例外），许可与说明见 public/fonts/COPYING、README
+  - 黑体/华文中宋使用系统自带字体；本包不含 Windows 系统字体文件
+
+一、怎么玩
+  1. 解压整个文件夹到任意位置（不要只解压 zip 里的部分文件）
+  2. 双击 start.bat
+  3. 浏览器会自动打开 http://localhost:7788
+  4. 关闭弹出的“Liuzhou Nerves Server”黑窗口即停止游戏
+
+二、离线说明
+  - 不填 API Key：可离线游玩，但 AI 病例、处方点评、用药助手、
+    量表评定等功能不可用或降级，体验不完整。
+  - 想用完整功能：在欢迎窗口填自己的 API Key，或使用管理员提供的测试密钥。
+  - API Key 只保存在本机 config.json，不会上传到第三方。
+
+三、重置与清理
+  - reset.bat：清空进度（含 API Key）
+  - 存档在 %APPDATA%\LiuzhouNerves（save.json / config.json / saves/）
+  - 删除整个文件夹即为彻底卸载
+
+四、管理员：生成测试密钥
+  - 双击 make-testkey.bat，按提示输入前缀和 API Key
+  - 生成 testkey.txt 后重启游戏，测试者选项即可使用
+
+五、常见问题
+  - 双击没反应：确认 node\node.exe 存在；被杀毒软件拦截时请放行
+  - 端口被占用（EADDRINUSE）：说明已有一个实例在运行，直接刷新浏览器
+  - 浏览器没自动打开：手动访问 http://localhost:7788
+
+本游戏为模拟内容，不构成任何医疗建议。
+
+六、图片声明
+  - 背景图片来源于网络/动画截图，版权归原作者及权利方所有
+  - 仅作个人学习与非商业演示；如涉侵权请联系删除，我们深表歉意
+'@
+[IO.File]::WriteAllText((Join-Path $out '使用说明.txt'), ($readme -replace "`r?`n", "`r`n"), (New-Object System.Text.UTF8Encoding($true)))
+
+# 压缩
+$verLine = (Select-String -Path (Join-Path $root 'server.js') -Pattern "const APP_VERSION = '([^']+)'" | Select-Object -First 1)
+$ver = if ($verLine) { $verLine.Matches[0].Groups[1].Value } else { 'V0.0.0' }
+Get-ChildItem $dist -Filter 'LiuzhouNerves*.zip' -ErrorAction SilentlyContinue | Remove-Item -Force
+$zip = Join-Path $dist ("LiuzhouNerves-win64-$ver.zip")
+Add-Content -Path (Join-Path $out '使用说明.txt') -Value ("版本：" + $ver) -Encoding UTF8
+if (Test-Path $zip) { Remove-Item -Force $zip }
+Compress-Archive -Path (Join-Path $out '*') -DestinationPath $zip -CompressionLevel Optimal
+"打包完成：$zip（$([math]::Round((Get-Item $zip).Length/1MB,1)) MB）"
