@@ -2010,7 +2010,7 @@ $('#m-help-about').onclick = () => {
   hideMenus();
   openDialog('关于', `<div class="sec"><div class="tx" style="line-height:1.9"><b>柳州模拟器 · Liuzhou Nerves</b><br>
     版本：${APP_VER || ''}${APP_NAME ? ' (' + APP_NAME + ')' : ''}<br>
-    一款精神科门诊处方与经营模拟游戏；内容均为虚构，不构成任何医疗建议。</div></div>
+    一款精神科门诊处方与经营模拟游戏；内容均为虚构，不构成任何医疗建议。<br>背景图片来源于网络，版权归原作者及权利方所有；如涉侵权请联系删除，我们深表歉意。</div></div>
     <div class="rx-foot"><span style="flex:1"></span><button id="about-close" class="btn primary">知道了</button></div>`);
   document.querySelector('#about-close').onclick = closeDialog;
 };

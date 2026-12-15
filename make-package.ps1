@@ -82,6 +82,10 @@ $readme = @'
   - 浏览器没自动打开：手动访问 http://localhost:7788
 
 本游戏为模拟内容，不构成任何医疗建议。
+
+六、图片声明
+  - 背景图片来源于网络/动画截图，版权归原作者及权利方所有
+  - 仅作个人学习与非商业演示；如涉侵权请联系删除，我们深表歉意
 '@
 [IO.File]::WriteAllText((Join-Path $out '使用说明.txt'), ($readme -replace "`r?`n", "`r`n"), (New-Object System.Text.UTF8Encoding($true)))
 
