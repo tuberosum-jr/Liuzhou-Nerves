@@ -126,7 +126,7 @@
       <section id="tab-tests" class="panel">
         <div class="bar">
           <span>检查项目</span><span class="spacer"></span>
-          <span class="hint">引进目录外检查：AI 定价（单次 15–120，引进 150–400 cyen）</span>
+          <span class="hint">引进目录外检查：单次 15–120 cyen；引进费按设备参考价约 3% 折算（最低 500、最高 50 万 cyen）</span>
           <input id="test-name" class="input" placeholder="搜索检查，或输入新项目名以引进…">
           <button id="btn-buy-test" class="btn">引进…</button>
         </div>
@@ -164,8 +164,59 @@
       <section id="tab-stats" class="panel">
         <div class="bar"><span>经营统计</span></div>
         <div id="stats-cards" class="statgrid"></div>
-        <div class="subtitle">药品收入排行</div>
-        <div id="drug-rank" class="ranklist"></div>
+        <div class="bar">
+          <span>透视分析</span><span class="spacer"></span>
+          <label class="hint">时间
+            <select id="stats-range" class="input">
+              <option value="7">最近 7 天</option>
+              <option value="30">最近 30 天</option>
+              <option value="all">全部</option>
+            </select>
+          </label>
+          <label class="hint">维度
+            <select id="stats-dim" class="input">
+              <option value="按天">按天</option>
+              <option value="按药品">按药品</option>
+              <option value="按诊断">按诊断</option>
+              <option value="按医保类型">按医保类型</option>
+            </select>
+          </label>
+        </div>
+        <div class="tablewrap" style="max-height:320px">
+          <table class="listview" id="stats-pivot-table">
+            <thead><tr><th>组别</th><th>处方数</th><th>收入</th><th>药费</th><th>处置费</th><th>成本</th><th>净利</th><th>医保实付</th><th>患者自付</th><th>均分</th><th>不良事件</th><th>DRG 超支</th><th>医保拒付</th><th>盒数</th></tr></thead>
+            <tbody id="stats-pivot"></tbody>
+          </table>
+        </div>
+        <p class="hint" id="stats-pivot-note">按天：每行是一天；按药品：该药出现的处方数、盒数、药费金额与成本；按诊断/医保：整组汇总。</p>
+        <div class="bar">
+          <span>柱状统计图</span><span class="spacer"></span>
+          <label class="hint">横轴
+            <select id="chart-x" class="input">
+              <option value="日期">日期</option>
+              <option value="处方组合">处方组合</option>
+              <option value="药品">药品</option>
+              <option value="诊断">诊断</option>
+              <option value="医保类型">医保类型</option>
+              <option value="处置项目">处置项目</option>
+            </select>
+          </label>
+          <label class="hint">纵轴
+            <select id="chart-y" class="input">
+              <option value="收入">收入（cyen）</option>
+              <option value="药费">药费（cyen）</option>
+              <option value="成本">成本（cyen）</option>
+              <option value="净利润">净利润（cyen）</option>
+              <option value="处方数">处方数</option>
+              <option value="盒数">盒数</option>
+              <option value="医保实付">医保实付（cyen）</option>
+              <option value="患者自付">患者自付（cyen）</option>
+              <option value="平均评价">平均评价</option>
+              <option value="不良事件数">不良事件数</option>
+            </select>
+          </label>
+        </div>
+        <div id="stats-chart" class="chartbox"></div>
       </section>
 
       <!-- 用药助手 -->
@@ -187,12 +238,32 @@
         <div class="bar"><span>设置</span></div>
         <div class="form">
           <fieldset>
-            <legend>LLM API（可选）</legend>
+            <legend>LLM API</legend>
             <p class="hint">配置后：引进目录外新药自动生成规格价格；处方点评；用药助手可回答完整指南。</p>
+            <label>模型提供商 <select id="cfg-provider" class="input">
+              <option value="">— 选择模型提供商 —</option>
+              <option value="deepseek">DeepSeek（深度求索）</option>
+              <option value="openai">OpenAI</option>
+              <option value="qwen">通义千问（DashScope 兼容模式）</option>
+              <option value="kimi">Moonshot Kimi</option>
+              <option value="zhipu">智谱 GLM</option>
+              <option value="siliconflow">硅基流动 SiliconFlow</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="ollama">Ollama 本地模型</option>
+              <option value="other">其他（自行填写）</option>
+            </select></label>
             <label>接口地址 <input id="cfg-url" class="input" placeholder="https://api.deepseek.com/v1"></label>
             <label>API Key <input id="cfg-key" class="input" type="password" placeholder="sk-..."></label>
-            <label>模型 <input id="cfg-model" class="input" placeholder="deepseek-chat"></label>
-            <button id="btn-save-cfg" class="btn">保存</button>
+            <label>模型 <input id="cfg-model" class="input" list="cfg-model-list" placeholder="deepseek-chat（可手动填写）"><datalist id="cfg-model-list"></datalist></label>
+            <label>已获取模型 <select id="cfg-model-select" class="input"><option value="">— 点「获取模型」后在此选择 —</option></select></label>
+            <div class="rx-foot" style="justify-content:flex-start">
+              <button id="btn-save-cfg" class="btn">保存</button>
+              <button id="btn-fetch-models" class="btn">获取模型</button>
+              <button id="btn-test-api" class="btn">测试连接</button>
+              <span id="cfg-test-result" class="hint"></span>
+            </div>
+            <p class="hint" id="cfg-model-status"></p>
+            <p class="hint" id="cfg-testkey-hint" style="color:#a35a00"></p>
           </fieldset>
           <fieldset>
             <legend>存档槽位（多存档）</legend>

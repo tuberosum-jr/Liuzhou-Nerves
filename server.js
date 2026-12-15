@@ -39,8 +39,8 @@ const slotPath = (n) => path.join(SAVES_DIR, `slot${Math.max(1, Math.min(SLOT_CO
 const readSlot = (n) => { try { return JSON.parse(fs.readFileSync(slotPath(n), 'utf8')); } catch (e) { return null; } };
 const TESTKEY_FILE = path.join(DIR, 'testkey.txt');
 const CNY_PER_CYEN = 2.682;
-const APP_VERSION = 'V1.4.12';
-const VER_NAME = 'Ion Pump';
+const APP_VERSION = 'V1.4.13c';
+const VER_NAME = 'Sodium-Potassium Pump';
 
 /* 测试密钥 v2：<前缀>#<base64url(密文)>.<base64url(HMAC-8)>
  * - 密钥流由「前缀 + 内部密文」派生：改前缀 → 解错 + HMAC 校验失败
@@ -605,7 +605,7 @@ function persistConfig() {
 if (config.keyEnc) { config.apiKey = ''; locked = true; }
 function cfgInfo() {
   return { baseUrl: config.baseUrl, model: config.model, hasKey: !!(config.keyEnc || config.apiKey),
-    locked, plainKey: !!(config.apiKey && !config.keyEnc), keyMask: KEY_HINT() };
+    locked, plainKey: !!(config.apiKey && !config.keyEnc), keyMask: KEY_HINT(), testKey: !!config.testKey };
 }
 
 function migrateState(st) {
@@ -1017,6 +1017,7 @@ function rxBreakdown(list, p, services) {
       id: it.d.id, name: it.d.name, spec: it.s.label, boxes: it.boxes, price: it.s.price,
       dose: it.dose, freq: it.freq, weeks: it.weeks, insClass: cls,
       amount, ins, selfpay: round2(amount - ins), covered: factor > 0,
+      cost: round2(it.s.cost * it.boxes),
     };
   });
   const svcList = (services || []).map((s) => {
@@ -1033,25 +1034,26 @@ function rxBreakdown(list, p, services) {
   const serviceTotal = round2(svcList.reduce((a, x) => a + x.amount, 0));
   const drugCovered = round2(items.reduce((a, x) => a + x.ins, 0));
   const svcCovered = round2(svcList.reduce((a, x) => a + x.ins, 0));
-  const coveredRaw = round2(drugCovered + svcCovered);          // 按甲/乙/丙理论应报
-  const selfpay = round2(drugTotal + serviceTotal - coveredRaw);
+  const consult = 10;                                            // 固定诊金 10 cyen（甲类，参与医保）
+  const consultIns = round2(consult * rate);
+  const coveredRaw = round2(drugCovered + svcCovered + consultIns);   // 按甲/乙/丙理论应报（含诊金甲类）
+  const selfpay = round2(drugTotal + serviceTotal + consult - coveredRaw);
   const cost = round2(list.reduce((a, it) => a + it.s.cost * it.boxes, 0));
-  const consult = 10;                                            // 固定诊金 10 cyen
   const totalAmount = round2(drugTotal + serviceTotal + consult);
-  // 轨道①：总金额是否超过 DRG/DIP 分组总额标准（稽查重点）
+  // 总金额是否超过 DRG/DIP 分组总额标准（稽查重点）
   // 用诊断+主诉+现病史匹配分组，兼容 AI 生成的非标准诊断写法
   const totalCap = drgTotalCap([p.dx, p.cc, p.hpi].filter(Boolean).join(' '));
   const totalOver = round2(Math.max(0, totalAmount - totalCap));
-  // 轨道②：医保报销上限 = 总金额 × 该患者报销比例；超出部分由机构承担
+  // 医保报销上限 = 总金额 × 该患者报销比例；超出部分由机构承担
   const insAllowed = round2(totalAmount * rate);
   const insPaid = round2(Math.min(coveredRaw, insAllowed));
   const insRejected = round2(Math.max(0, coveredRaw - insPaid));
-  const income = round2(insPaid + selfpay + consult);
+  const income = round2(insPaid + selfpay);
   const profit = round2(income - cost);
   return {
     items, services: svcList, drugTotal, serviceTotal, covered: insPaid, coveredRaw,
     cap: totalCap, totalCap, totalAmount, totalOver, insAllowed, insPaid, insRejected,
-    drgOver: totalOver,
+    drgOver: totalOver, consultIns,
     selfpay, cost, consult, income, profit, insName: p.econ?.ins || '自费', rate,
   };
 }
@@ -1148,9 +1150,9 @@ async function auditDoc(st, r) {
       { h: '二、发现的主要问题', p: [
         `（一）医保目录外用药管理：抽查周期内目录外药品金额 ${r.outAmount.toFixed(2)} cyen，占同期药品总金额 ${pct(r.outAmountRatio)}，` + (r.outAmountRatio > 0.33 ? '超过规定的 33% 控制线。' : '未超过规定的 33% 控制线。'),
         `（二）用药合理性：累计发现不良事件 ${r.aeCount} 起，严重程度累计 ${r.aeScore.toFixed(1)}，主要涉及适应证不符、超剂量用药及联合用药风险。`,
-        `（三）DRG/DIP 双轨付费管理：轨道一（总金额）本期 ${r.drgCases || 0} 例处方总费用超过分组的总额标准，累计超支 ${(r.drgOverTotal || 0).toFixed(2)} cyen` +
+        `（三）DRG/DIP 总金额管理：本期 ${r.drgCases || 0} 例处方总费用超过分组的总额标准，累计超支 ${(r.drgOverTotal || 0).toFixed(2)} cyen` +
           ((r.drgOverTotal || 0) > 0 ? '，列为重点稽查事项。' : '，未发现异常。'),
-        `（四）DRG/DIP 轨道二（医保报销）：本期 ${r.insCases || 0} 例医保报销超过「总金额 × 患者报销比例」，累计拒付 ${(r.insRejectedTotal || 0).toFixed(2)} cyen（由机构承担）` +
+        `（四）DRG/DIP 医保报销管理：本期 ${r.insCases || 0} 例医保报销超过「总金额 × 患者报销比例」，累计拒付 ${(r.insRejectedTotal || 0).toFixed(2)} cyen（由机构承担）` +
           ((r.insRejectedTotal || 0) > 0 ? '，需逐例说明并整改。' : '。'),
       ] },
       { h: '三、处理意见', p: [
@@ -1235,7 +1237,7 @@ const FB_DIFFICULT = [
 async function patientFeedback(p, bd, ev, adverseCount, danger) {
   if (ev && ev.meme) return { kind: null, kinds: [], mood: 'ok', level: 'green', text: '谢谢医生！我好了，真的好了！', burden: 0, rep: 0 };
   const incCyen = Math.max(1, (Number(p.econ?.inc) || 6000) / CNY_PER_CYEN);
-  const outOfPocket = (Number(bd.selfpay) || 0) + (Number(bd.consult) || 0);
+  const outOfPocket = Number(bd.selfpay) || 0;
   const burden = outOfPocket / incCyen;
   const eff = Number(ev.eff) || 0;
   const warnN = Number(adverseCount) || 0;
@@ -1272,7 +1274,7 @@ async function patientFeedback(p, bd, ev, adverseCount, danger) {
   if (config.apiKey) {
     try {
       const c = await llm([
-        { role: 'system', content: '你在扮演一位柳州门诊患者，刚看完病/拿完药。用第一人称口语写一句反馈，30-80字。方言/民族语（桂柳话、壮语、粤语、苗侗语借词）只能用在真正贴合语义和情绪的位置，宁可不加也不要硬塞；不要每句都带脏话，也不要解释方言词。可以同时表达多个不满（例如既嫌贵又觉得没效果），但必须符合下面给出的情绪。' + (absurd ? '这位患者有点无厘头，可以答非所问、跑题或自说自话。' : '') + '不要给诊断或药名建议，不要跳出角色。只输出 JSON：{"text":"这句话","level":"green|blue|yellow|orange|red"}（green=很满意、blue=一般、yellow=嫌贵、orange=疗效差/不满、red=副作用或明确不满）' },
+        { role: 'system', content: '你在扮演一位柳州门诊患者，刚看完病/拿完药。用第一人称口语写一句反馈，30-80字。方言/民族语（桂柳话、壮语、粤语、苗侗语借词）只能用在真正贴合语义和情绪的位置，宁可不加也不要硬塞；不要每句都带脏话，也不要解释方言词。可以同时表达多个不满（例如既嫌贵又觉得没效果），但必须符合下面给出的情绪。' + (absurd ? '这位患者有点无厘头，可以答非所问、跑题或自说自话。' : '') + '不要给诊断或药名建议，不要跳出角色。只输出 JSON：{"text":"这句话","level":"green|blue|yellow|orange|red"}（level 只按情绪强烈程度分，不按不满原因：green=很满意，blue=一般/无明显不满，yellow=略有不满，orange=明显不满，red=非常不满/愤怒/要投诉）' },
         { role: 'user', content: `病例：${caseTextOf(p).slice(0, 300)}\n本次患者自费约 ${round2(outOfPocket)} cyen，占月收入约 ${(burden * 100).toFixed(1)}%（自费承受：${p.econ?.self || '中'}）。\n情绪：${moodText}\n${ABSURD_HINTS[Math.floor(Math.random() * ABSURD_HINTS.length)]}` },
       ], { temp: 0.95 });
       const j = parseJSON(c);
@@ -1281,19 +1283,18 @@ async function patientFeedback(p, bd, ev, adverseCount, danger) {
     } catch (e) { text = null; }
   }
   if (!text) text = kinds.length ? pick(kind === 'side' ? FB_SIDE : kind === 'ineff' ? FB_INEFF : kind === 'difficult' ? FB_DIFFICULT : FB_PRICE) : pick(FB_OK);
-  // 五色情绪：按不满理由优先级给级，再用文案关键词校验
+  // 五色情绪：只按不满的「程度」分级，与原因无关（green 很满意 → red 非常不满）
   let level = 'blue';
-  if (kinds.length) {
-    if (kinds.includes('side')) level = 'red';
-    else if (kinds.includes('ineff') || kinds.includes('difficult')) level = 'orange';
-    else level = 'yellow';
-  } else if (ev && Number(ev.overall) >= 4.5) level = 'green';
-  if (llmLevel && ['green', 'blue', 'yellow', 'orange', 'red'].includes(llmLevel) && !kinds.length) level = llmLevel;
+  if (!kinds.length) level = (ev && Number(ev.overall) >= 4.5) ? 'green' : 'blue';
+  else if (kinds.length === 1) level = 'yellow';
+  else if (kinds.length === 2) level = 'orange';
+  else level = 'red';
+  if (llmLevel && ['green', 'blue', 'yellow', 'orange', 'red'].includes(llmLevel)) level = llmLevel;
   const score = { green: 0, blue: 1, yellow: 2, orange: 3, red: 4 };
   const bump = (lv) => { if (score[lv] > score[level]) level = lv; };
-  if (/贵|谢灭蒙/.test(text)) bump('yellow');
-  if (/没用|没效果|不见效|白花钱|卵用没得/.test(text)) bump('orange');
-  if (/头晕|恶心|皮疹|难受|手抖|心慌|拉肚子|睡不着/.test(text)) bump('red');
+  // 只按语气强度校验，不按原因（贵/副作用/无效本身不决定颜色）
+  if (/气死|愤怒|火大|受不了|太离谱|骗钱|骗子|投诉|举报|曝光|退钱|再也不|垃圾|什么破/.test(text)) bump('red');
+  else if (/实在|真的|非常|特别|很不满|失望|烦死|难受死/.test(text)) bump('orange');
   if (kinds.length) return { kind, kinds, mood: 'angry', level, text, burden: round2(burden), rep: -1 };
   return { kind: null, kinds: [], mood: 'ok', level, text, burden: round2(burden), rep: 0 };
 }
@@ -1669,6 +1670,8 @@ const server = http.createServer(async (req, res) => {
     if (!masterPassword || String(masterPassword).length < 4) return send(res, 400, { error: '请先设置主密码（至少 4 位），用于加密保存 API Key', needMaster: true });
     config.apiKey = decoded;
     config.keyEnc = encryptKey(decoded, masterPassword);
+    config.testKey = true;                 // 测试 API Key：模型限定 deepseek-chat
+    config.model = 'deepseek-chat';
     locked = false; masterPw = String(masterPassword);
     persistConfig();
     return send(res, 200, { ok: true, model: config.model });
@@ -1926,7 +1929,7 @@ const server = http.createServer(async (req, res) => {
     // 评价：LLM 主评（维度+提示词），失败或未配 API 时走规则引擎
     // 价格敏感：自费负担 / 月收入，供 AI 与规则共同参考
     const monthlyCyen = Math.max(1, (Number(pt.econ?.inc) || 3000) / CNY_PER_CYEN);
-    const burden = round2((bd.selfpay + bd.consult) / monthlyCyen);
+    const burden = round2(bd.selfpay / monthlyCyen);
     const priceLine = `本次患者自费合计约 ${round2(bd.selfpay + bd.consult)} cyen，占其月收入约 ${(burden * 100).toFixed(1)}%（自费承受：${pt.econ?.self || '中'}）。`;
     const ev = await evaluatePrescription(state, pt, list, cbt, { subjective, pharmNote, patientNote, services: svcList, priceLine });
     // 价格敏感：按「自费/月收入」分档封顶经济分（>10% 最多 2 分，>5% 最多 3 分），不重复扣分
@@ -1996,6 +1999,11 @@ const server = http.createServer(async (req, res) => {
       // DRG/DIP：医保分组支付与超标拒付
       drgCap: bd.cap, insPaid: bd.insPaid, drgOver: bd.drgOver,
       totalAmount: bd.totalAmount, totalOver: bd.totalOver, insAllowed: bd.insAllowed, insRejected: bd.insRejected,
+      // 统计透视分析字段
+      insName: bd.insName, covered: bd.covered, selfpay: bd.selfpay, cost: bd.cost, profit: bd.profit,
+      serviceTotal: bd.serviceTotal, consult: bd.consult, consultIns: bd.consultIns,
+      items: bd.items.map((x) => ({ name: x.name, boxes: x.boxes, amount: x.amount, cost: x.cost || 0, ins: x.ins, selfpay: x.selfpay })),
+      services: bd.services.map((x) => ({ name: x.name, times: x.times, amount: x.amount })),
     });
 
     // 复诊间隔：取处方中各药疗程（weeks）的最大值；未填时退回 2 周
@@ -2050,6 +2058,58 @@ const server = http.createServer(async (req, res) => {
     state.templates = (state.templates || []).filter((t) => t.id !== id);
     save();
     return send(res, 200, { state });
+  }
+
+  if (p === '/api/models') {
+    const { baseUrl, apiKey } = await body(req);
+    const url = String(baseUrl || config.baseUrl || '').trim().replace(/\/+$/, '');
+    const key = String(apiKey || config.apiKey || '').trim();
+    if (!url) return send(res, 200, { ok: false, error: '未填写接口地址' });
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 20000);
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (key) headers.Authorization = 'Bearer ' + key;
+      const r = await fetch(url + '/models', { headers, signal: ctl.signal });
+      const text = await r.text();
+      clearTimeout(timer);
+      if (!r.ok) return send(res, 200, { ok: false, status: r.status, error: text.slice(0, 300) || ('HTTP ' + r.status) });
+      let j = null; try { j = JSON.parse(text); } catch (e) {}
+      const raw = (j && (j.data || j.models)) || [];
+      const models = (Array.isArray(raw) ? raw : []).map((m) => (typeof m === 'string' ? m : (m && (m.id || m.name || m.model)))).filter((x) => typeof x === 'string').slice(0, 200);
+      return send(res, 200, { ok: true, models });
+    } catch (e) {
+      clearTimeout(timer);
+      return send(res, 200, { ok: false, error: String((e && e.message) || e) });
+    }
+  }
+
+  if (p === '/api/testapi') {
+    const { baseUrl, apiKey, model } = await body(req);
+    const url = String(baseUrl || config.baseUrl || '').trim().replace(/\/+$/, '');
+    const key = String(apiKey || config.apiKey || '').trim();
+    // 只有「仍在使用已保存的测试 Key」才强制 deepseek-chat；表单里填入自己的 Key 时按所选模型测试
+    const usingTestKey = !!config.testKey && !String(apiKey || '').trim();
+    const mdl = usingTestKey ? 'deepseek-chat' : String(model || config.model || 'deepseek-chat').trim();
+    if (!url) return send(res, 200, { ok: false, error: '未填写接口地址' });
+    if (!key) return send(res, 200, { ok: false, error: '未填写 API Key（或尚未解锁）' });
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 20000);
+    try {
+      const r = await fetch(url + '/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+        body: JSON.stringify({ model: mdl, messages: [{ role: 'user', content: 'ping' }], max_tokens: 8, temperature: 0 }),
+        signal: ctl.signal,
+      });
+      const text = await r.text();
+      clearTimeout(timer);
+      if (!r.ok) return send(res, 200, { ok: false, status: r.status, error: text.slice(0, 300) || ('HTTP ' + r.status) });
+      return send(res, 200, { ok: true, status: r.status, model: mdl, ms: 0 });
+    } catch (e) {
+      clearTimeout(timer);
+      return send(res, 200, { ok: false, error: String((e && e.message) || e) });
+    }
   }
 
   if (p === '/api/ask') {
@@ -2413,6 +2473,8 @@ function introCostOfTest(name) {
     const b = await body(req);
     config.baseUrl = b.baseUrl || config.baseUrl;
     config.model = b.model || config.model;
+    if (b.apiKey) config.testKey = false;   // 换成自己的 Key 后解除测试 Key 限制
+    if (config.testKey) config.model = 'deepseek-chat';
     const pw = b.masterPassword || masterPw;
     if (b.apiKey) {
       if (!pw || String(pw).length < 4) return send(res, 400, { error: '请设置主密码（至少 4 位），API Key 将以主密码加密保存', needMaster: true });
@@ -2493,6 +2555,7 @@ function introCostOfTest(name) {
       // 同时清除 API 配置（含加密密钥）
       config.apiKey = '';
       delete config.keyEnc;
+      delete config.testKey;
       locked = false; masterPw = null;
       persistConfig();
     }

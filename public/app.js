@@ -448,7 +448,7 @@ async function buyScale() {
 }
 
 function renderStats() {
-  const rx = S.stats?.rx || [];
+  const rxAll = S.stats?.rx || [];
   const inv = S.drugs.reduce((a, d) => a + (d.specs || []).reduce((x, s) => x + s.stock * s.cost, 0), 0);
   const cards = [
     ['现金', money(S.cash)], ['累计收入', money(S.stats?.earn || 0)],
@@ -459,15 +459,196 @@ function renderStats() {
   const box = $('#stats-cards'); box.innerHTML = '';
   cards.forEach(([k, v]) => box.appendChild(el('div', 'statcard', `<div class="k">${k}</div><div class="v">${v}</div>`)));
 
-  const by = {};
-  rx.forEach((r) => { const o = by[r.name] = by[r.name] || { n: 0, rev: 0 }; o.n++; o.rev += r.fee; });
-  const arr = Object.entries(by).sort((a, b) => b[1].rev - a[1].rev).slice(0, 12);
-  const max = arr.length ? Math.max(...arr.map((x) => x[1].rev)) : 1;
-  const rk = $('#drug-rank'); rk.innerHTML = '';
-  arr.forEach(([name, o]) => rk.appendChild(el('div', 'rankrow',
-    `<div>${name}</div><div class="bar"><i style="width:${(o.rev / max) * 100}%"></i></div><div class="n">${o.rev.toFixed(1)} · ${o.n}次</div>`)));
-  if (!arr.length) rk.appendChild(el('div', 'li', '还没有处方数据'));
+  // 透视分析：时间范围 + 维度
+  const range = $('#stats-range')?.value || '30';
+  const DIM_MAP = { '按天': 'day', '按药品': 'drug', '按诊断': 'dx', '按医保类型': 'ins' };
+  const dim = DIM_MAP[$('#stats-dim')?.value] || $('#stats-dim')?.value || 'day';
+  const curDay = Number(S.day) || 0;
+  let rx = rxAll;
+  if (range !== 'all') {
+    const n = Number(range);
+    rx = rxAll.filter((r) => curDay - (Number(r.day) || 0) <= n);
+  }
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+  const newAgg = () => ({ n: 0, rev: 0, amount: 0, service: 0, cost: 0, profit: 0, covered: 0, selfpay: 0, ratingSum: 0, ratingN: 0, ae: 0, drgOver: 0, insRejected: 0, boxes: 0, _set: new Set() });
+  const groups = {};
+  const addRx = (key, r, override) => {
+    const g = groups[key] = groups[key] || newAgg();
+    if (!override) {
+      g.n += 1; g._set.add(r.pid + '@' + r.day);
+      g.rev += Number(r.fee) || 0;
+      g.amount += Number(r.amount) || 0;
+      g.service += Number(r.serviceTotal) || 0;
+      g.cost += Number(r.cost) || 0;
+      g.profit += Number(r.profit) || 0;
+      g.covered += (r.covered != null ? Number(r.covered) : (Number(r.insPaid) || 0));
+      g.selfpay += (r.selfpay != null ? Number(r.selfpay) : Math.max(0, (Number(r.fee) || 0) - (Number(r.covered || r.insPaid) || 0)));
+      g.drgOver += Number(r.totalOver || r.drgOver) || 0;
+      g.insRejected += Number(r.insRejected) || 0;
+      g.boxes += Number(r.boxes) || 0;
+      g.ae += Number(r.aeCount) || 0;
+      if (Number(r.overall)) { g.ratingSum += Number(r.overall); g.ratingN += 1; }
+    } else {
+      g.n += 1; g._set.add(r.pid + '@' + r.day);
+      g.amount += Number(override.amount) || 0;
+      g.rev += Number(override.amount) || 0;
+      g.cost += Number(override.cost) || 0;
+      g.profit += (Number(override.amount) || 0) - (Number(override.cost) || 0);
+      g.covered += Number(override.ins) || 0;
+      g.selfpay += Number(override.selfpay) || 0;
+      g.boxes += Number(override.boxes) || 0;
+      g.drgOver += Number(r.totalOver || r.drgOver) || 0;
+      g.insRejected += Number(r.insRejected) || 0;
+      g.ae += Number(r.aeCount) || 0;
+      if (Number(r.overall)) { g.ratingSum += Number(r.overall); g.ratingN += 1; }
+    }
+  };
+  rx.forEach((r) => {
+    if (dim === 'day') addRx(`第${r.day}天`, r);
+    else if (dim === 'ins') addRx(r.insName || '未记录', r);
+    else if (dim === 'dx') {
+      const m = String(r.patient || '').match(/·\s*(.+)$/) || String(r.patient || '').match(/（(.+)）$/);
+      addRx((m ? m[1] : '未记录').trim(), r);
+    } else if (dim === 'drug') {
+      let items = Array.isArray(r.items) && r.items.length ? r.items : null;
+      if (!items) {
+        const names = String(r.name || '').split('＋').filter(Boolean);
+        const each = names.length ? (Number(r.amount) || 0) / names.length : 0;
+        items = names.map((nm) => ({ name: nm, amount: each, cost: 0, ins: 0, selfpay: each, boxes: 0 }));
+      }
+      items.forEach((it) => addRx(it.name || '未记录药品', r, it));
+    }
+  });
+  const rows = Object.entries(groups).filter(([, g]) => g.n > 0);
+  if (dim === 'day') rows.sort((a, b) => parseInt(a[0].replace(/\D/g, '')) - parseInt(b[0].replace(/\D/g, '')));
+  else rows.sort((a, b) => b[1].rev - a[1].rev);
+  const tb = $('#stats-pivot'); tb.innerHTML = '';
+  const fmt = (v) => (Number(v) || 0).toFixed(2);
+  rows.forEach(([name, g]) => {
+    const tr = el('tr');
+    tr.innerHTML = `<td style="max-width:240px;white-space:normal;word-break:break-word">${esc(name)}</td>
+      <td>${g.n}</td><td>${fmt(g.rev)}</td><td>${fmt(g.amount)}</td><td>${fmt(g.service)}</td>
+      <td>${fmt(g.cost)}</td><td>${fmt(g.profit)}</td><td>${fmt(g.covered)}</td><td>${fmt(g.selfpay)}</td>
+      <td>${g.ratingN ? (g.ratingSum / g.ratingN).toFixed(2) : '—'}</td><td>${g.ae}</td>
+      <td>${fmt(g.drgOver)}</td><td>${fmt(g.insRejected)}</td><td>${fmt(g.boxes)}</td>`;
+    tb.appendChild(tr);
+  });
+  if (!rows.length) tb.innerHTML = '<tr><td colspan="14">该时间范围内没有处方数据</td></tr>';
+  const note = $('#stats-pivot-note');
+  if (note) note.textContent = dim === 'drug'
+    ? '按药品：每行统计含该药的处方；收入/药费=该药药费合计，净利=该药药费−该药成本，医保/自付为药品部分；均分取含该药处方的平均评价。旧存档无药品明细时按处方内药品平均拆分。'
+    : '按天：每行一天的汇总；按诊断/医保：整组汇总（含药费、处置、诊金、医保与 DRG 数据）。旧存档缺少明细的列按可得数据近似。';
+  renderStatsChart();
 }
+
+/* 可自由选择横轴 / 纵轴的柱状统计图 */
+function renderStatsChart() {
+  const box = $('#stats-chart');
+  if (!box) return;
+  const XMAP = { '日期': 'day', '处方组合': 'combo', '药品': 'drug', '诊断': 'dx', '医保类型': 'ins', '处置项目': 'service' };
+  const YMAP = { '收入': 'fee', '药费': 'amount', '成本': 'cost', '净利润': 'profit', '处方数': 'count', '盒数': 'boxes', '医保实付': 'covered', '患者自付': 'selfpay', '平均评价': 'avg', '不良事件数': 'ae' };
+  const xd = XMAP[$('#chart-x')?.value] || $('#chart-x')?.value || 'combo';
+  const ym = YMAP[$('#chart-y')?.value] || $('#chart-y')?.value || 'fee';
+  const range = $('#stats-range')?.value || '30';
+  const curDay = Number(S.day) || 0;
+  let rx = S.stats?.rx || [];
+  if (range !== 'all') {
+    const n = Number(range);
+    rx = rx.filter((r) => curDay - (Number(r.day) || 0) <= n);
+  }
+  const groups = {};
+  const ensure = (k) => (groups[k] = groups[k] || { count: 0, fee: 0, amount: 0, cost: 0, profit: 0, covered: 0, selfpay: 0, boxes: 0, ratingSum: 0, ratingN: 0, ae: 0, _seen: new Set() });
+  const fullAdd = (key, r) => {
+    const g = ensure(key);
+    g.count += 1;
+    g.fee += Number(r.fee) || 0;
+    g.amount += Number(r.amount) || 0;
+    g.cost += Number(r.cost) || 0;
+    g.profit += Number(r.profit) || 0;
+    g.covered += (r.covered != null ? Number(r.covered) : (Number(r.insPaid) || 0));
+    g.selfpay += (r.selfpay != null ? Number(r.selfpay) : Math.max(0, (Number(r.fee) || 0) - (Number(r.covered != null ? r.covered : r.insPaid) || 0)));
+    g.boxes += Number(r.boxes) || 0;
+    g.ae += Number(r.aeCount) || 0;
+    if (Number(r.overall)) { g.ratingSum += Number(r.overall); g.ratingN += 1; }
+  };
+  const itemAdd = (key, r, it) => {
+    const g = ensure(key);
+    const sig = r.pid + '@' + r.day;
+    if (!g._seen.has(sig)) {
+      g._seen.add(sig);
+      g.count += 1;
+      g.ae += Number(r.aeCount) || 0;
+      if (Number(r.overall)) { g.ratingSum += Number(r.overall); g.ratingN += 1; }
+    }
+    const amt = Number(it.amount) || 0;
+    g.fee += amt; g.amount += amt;
+    g.cost += Number(it.cost) || 0;
+    g.profit += amt - (Number(it.cost) || 0);
+    g.covered += Number(it.ins) || 0;
+    g.selfpay += (it.selfpay != null ? Number(it.selfpay) : Math.max(0, amt - (Number(it.ins) || 0)));
+    g.boxes += Number(it.boxes) || 0;
+  };
+  rx.forEach((r) => {
+    if (xd === 'day') fullAdd(`第${r.day}天`, r);
+    else if (xd === 'combo') fullAdd(r.name || '未知处方', r);
+    else if (xd === 'ins') fullAdd(r.insName || '未记录', r);
+    else if (xd === 'dx') {
+      const m = String(r.patient || '').match(/·\s*(.+)$/) || String(r.patient || '').match(/（(.+)）$/);
+      fullAdd((m ? m[1] : '未记录').trim(), r);
+    } else if (xd === 'drug') {
+      let items = Array.isArray(r.items) && r.items.length ? r.items : null;
+      if (!items) {
+        const names = String(r.name || '').split('＋').filter(Boolean);
+        const each = names.length ? (Number(r.amount) || 0) / names.length : 0;
+        items = names.map((nm) => ({ name: nm, amount: each, cost: 0, ins: 0, selfpay: each, boxes: 0 }));
+      }
+      items.forEach((it) => itemAdd(it.name || '未记录药品', r, it));
+    } else if (xd === 'service') {
+      (r.services || []).forEach((sv) => {
+        const g = ensure(sv.name || '未记录处置');
+        const sig = r.pid + '@' + r.day;
+        if (!g._seen.has(sig)) { g._seen.add(sig); g.count += 1; if (Number(r.overall)) { g.ratingSum += Number(r.overall); g.ratingN += 1; } }
+        const amt = Number(sv.amount) || 0;
+        g.fee += amt; g.amount += amt;
+      });
+    }
+  });
+  const valOf = (g) => {
+    if (ym === 'avg') return g.ratingN ? g.ratingSum / g.ratingN : 0;
+    if (ym === 'count') return g.count;
+    return Number(g[ym]) || 0;
+  };
+  const labels = { fee: '收入', amount: '药费', cost: '成本', profit: '净利润', count: '处方数', boxes: '盒数', covered: '医保实付', selfpay: '患者自付', avg: '平均评价', ae: '不良事件' };
+  const yi = $ ? 0 : 0;
+  let rows = Object.entries(groups).map(([k, g]) => ({ k, v: valOf(g) }));
+  if (xd === 'day') rows.sort((a, b) => parseInt(a.k.replace(/\D/g, '')) - parseInt(b.k.replace(/\D/g, '')));
+  else rows.sort((a, b) => b.v - a.v);
+  if (xd !== 'day') rows = rows.slice(0, 14);
+  else if (rows.length > 20) rows = rows.slice(-20);
+  if (!rows.length) { box.innerHTML = '<div class="hint" style="padding:16px">该时间范围内没有处方数据</div>'; return; }
+  const maxV = Math.max(...rows.map((x) => Math.abs(x.v)), ym === 'avg' ? 5 : 1);
+  const fmt = (v) => ym === 'avg' ? v.toFixed(2) : (ym === 'count' ? String(Math.round(v)) : v.toFixed(1));
+  const fmtAxis = (v) => ym === 'avg' ? v.toFixed(1) : (ym === 'count' ? String(Math.round(v)) : v.toFixed(0));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+  const ticks = [1, 0.75, 0.5, 0.25, 0];
+  box.innerHTML = `<div class="hint" style="margin-bottom:6px">纵轴：${labels[ym] || ym}${xd === 'day' ? '；横轴按日期排序' : '；按数值从高到低（最多 14 项）'}</div>
+    <div class="vchart-wrap">
+      <div class="vyaxis">${ticks.map((t) => `<div>${fmtAxis(maxV * t)}</div>`).join('')}</div>
+      <div class="vplot">${rows.map((x) => {
+        const h = Math.max(2, Math.round(Math.abs(x.v) / maxV * 110));
+        const tip = `${x.k}：${fmt(x.v)}`;
+        return `<div class="vbar" title="${esc(tip)}" data-tip="${esc(tip)}">
+          <div class="vval">${fmt(x.v)}</div>
+          <div class="vfill" style="height:${h}px;${x.v < 0 ? 'background:#c0504d' : ''}"></div>
+          <div class="vlabel">${esc(x.k)}</div>
+        </div>`;
+      }).join('')}</div>
+    </div>`;
+}
+if ($('#chart-x')) $('#chart-x').onchange = renderStatsChart;
+if ($('#chart-y')) $('#chart-y').onchange = renderStatsChart;
+if ($('#stats-range')) $('#stats-range').onchange = renderStats;
+if ($('#stats-dim')) $('#stats-dim').onchange = renderStats;
 
 /* 「处方」标签页：最近处方、查看详情与申诉入口（7 天时限） */
 function renderRxLog() {
@@ -508,8 +689,17 @@ function renderConfig() {
   if (!CFG) return;
   $('#cfg-url').value = CFG.baseUrl || '';
   $('#cfg-model').value = CFG.model || '';
-  $('#cfg-key').value = '';
-  $('#cfg-key').placeholder = CFG.hasKey ? `已加密保存（${CFG.keyMask || '****'}）· 留空不改` : 'sk-...';
+  const keyEl = $('#cfg-key');
+  keyEl.value = '';
+  keyEl.placeholder = CFG.hasKey ? `已加密保存（${CFG.keyMask || '****'}）· 留空不改` : 'sk-...';
+  if (CFG.testKey) {
+    $('#cfg-model').value = 'deepseek-chat';
+    const h = $('#cfg-testkey-hint');
+    if (h) h.textContent = '当前使用测试 API Key：模型固定为 deepseek-chat，更改会被恢复；如需其他模型请换成自己的 API Key。';
+  } else {
+    const h = $('#cfg-testkey-hint');
+    if (h) h.textContent = '';
+  }
 }
 
 /* ---------------- 病例文本 ---------------- */
@@ -762,25 +952,27 @@ function showSettled(p, head) {
   }).join('');
   const insName = bd ? bd.insName : (p.econ?.ins || '自费');
   const money = (v) => (Number(v) || 0).toFixed(2);
+  // 兼容旧存档的结算数据（旧记录诊金未纳入医保）
+  const payTotal = bd ? (bd.consultIns != null ? bd.selfpay : bd.selfpay + (bd.consult || 0)) : 0;
   const c = openDialog(`${p.name}（${p.pid}）· 已结算`, `
     ${head}${caseSections(p)}
     ${r.ev.meme ? '<div class="warn">⚠ SCP 异常效应：患者症状完全缓解。已标记「痊愈」，无需复诊。</div>' : ''}
-    ${r.complaint ? `<div class="warn">⚠ 患者已向鱼峰区卫健委投诉（${r.complaint.kind === 'side' ? '副作用' : r.complaint.kind === 'ineff' ? '疗效差' : '费用高'}），稽查将提前。</div>` : ''}
+    ${r.complaint ? `<div class="warn">⚠ 患者已向鱼峰区卫健委投诉（${r.complaint.kind === 'side' ? '副作用' : r.complaint.kind === 'ineff' ? '疗效差' : r.complaint.kind === 'difficult' ? '态度沟通' : '费用高'}），稽查将提前。</div>` : ''}
     <div class="rx">
       <div class="rx-head"><span>医嘱记录（第 ${r.day} 天）</span></div>
       <table class="rx-table"><thead><tr><th>药品</th><th>规格</th><th>医保</th><th>剂量</th><th>频次</th><th>疗程</th><th>盒数</th>
         <th>金额</th><th>医保公付</th><th>自费</th></tr></thead><tbody>${rows}</tbody></table>
       ${bd ? `<div class="sec"><h4>费用与收入（${insName}）</h4><div class="tx">
         药费合计：<b>${money(bd.drugTotal)} cyen</b>｜处置合计：<b>${money(bd.serviceTotal || 0)} cyen</b><br>
-        医保应报（甲1.0/乙0.6/丙0）：<b>${money(bd.coveredRaw)} cyen</b>｜医保报销上限（总金额×${(bd.rate * 100).toFixed(0)}%）：<b>${money(bd.insAllowed)} cyen</b><br>
+        医保应报（甲1.0/乙0.6/丙0，含诊金甲类）：<b>${money(bd.coveredRaw)} cyen</b>｜医保报销上限（总金额×${(bd.rate * 100).toFixed(0)}%）：<b>${money(bd.insAllowed)} cyen</b><br>
         医保实付：<b>${money(bd.covered)} cyen</b>｜超额拒付（机构承担）：<b>${money(bd.insRejected || 0)} cyen</b><br>
-        患者自费药费/处置：<b>${money(bd.selfpay)} cyen</b>｜诊金（固定）：<b>${money(bd.consult)} cyen</b><br>
-        <span class="hint">DRG/DIP 轨道一：本次总金额 ${money(bd.totalAmount)} cyen；分组总额标准 ${money(bd.cap != null ? bd.cap : 0)} cyen；超标准 ${money(bd.totalOver || 0)} cyen（稽查重点）</span><br>
-        患者支付合计：<b>${money(bd.selfpay + bd.consult)} cyen</b><br>
+        诊金（固定 10 cyen，甲类）：医保应报 ${money(bd.consultIns || 0)}｜患者自付 ${money((bd.consult || 0) - (bd.consultIns || 0))} cyen<br>
+        <span class="hint">DRG/DIP 总金额标准：本次总金额 ${money(bd.totalAmount)} cyen；分组总额标准 ${money(bd.cap != null ? bd.cap : 0)} cyen；超标准 ${money(bd.totalOver || 0)} cyen（稽查重点）</span><br>
+        患者支付合计（药费+处置+诊金自付）：<b>${money(payTotal)} cyen</b><br>
         <span style="color:#1a6b1a">收入（医保实付 + 患者支付）：<b>${money(bd.income)} cyen</b></span><br>
         药品成本：<b>${money(bd.cost)} cyen</b>｜净利润：<b>${money(bd.profit != null ? bd.profit : bd.income - bd.cost)} cyen</b>
       </div></div>` : ''}
-      ${r.feedback ? `<div class="sec"><h4>患者评价（${({green:'很满意',blue:'一般',yellow:'嫌贵',orange:'疗效差',red:'不满意'})[r.feedback.level] || (r.feedback.mood === 'angry' ? '不满意' : '满意')}）</h4>
+      ${r.feedback ? `<div class="sec"><h4>患者评价（${({green:'很满意',blue:'一般',yellow:'有些不满',orange:'不满',red:'非常不满'})[r.feedback.level] || (r.feedback.mood === 'angry' ? '不满' : '满意')}）</h4>
         <div class="tx" style="background:${({green:'#e3f6e3',blue:'#e3f0fb',yellow:'#fff6cc',orange:'#ffe3c2',red:'#ffd9d9'})[r.feedback.level] || (r.feedback.mood === 'angry' ? '#ffe4e1' : '#e8f7e8')}">「${r.feedback.text}」
         ${r.feedback.kind ? '<br><span class="hint">患者不满意，声望 -1</span>' : ''}</div></div>` : ''}
       ${(r.services && r.services.length) ? `<div class="sec"><h4>处置项目</h4><div class="tx">${r.services.map((s) => `${s.name}${s.times > 1 ? '×' + s.times : ''}（${Number(s.amount != null ? s.amount : s.price).toFixed(2)} cyen）`).join('；')}</div></div>` : ''}
@@ -1420,8 +1612,10 @@ function showTester(token) {
       await api('/testkey/use', { token, masterPassword });
       localStorage.setItem('ln_boot', 'test');
       CFG.hasKey = true;
+      CFG.testKey = true;
+      CFG.model = 'deepseek-chat';
       closeWizardDialogs();
-      toast('已启用测试 API Key，请节制使用');
+      toast('已启用测试 API Key（模型固定为 deepseek-chat），请节制使用');
       bootWizardDone();
     } catch (e) { toast(e.message, true); }
   };
@@ -1601,6 +1795,123 @@ function openClassDialog(d) {
 $('#btn-buy-scale').onclick = buyScale;
 $('#btn-buy-test').onclick = buyTest;
 $('#btn-save-cfg').onclick = saveConfig;
+/* 主流 LLM API 接入模板 */
+function testKeyActive() { return !!(CFG && CFG.testKey && !(($('#cfg-key') && $('#cfg-key').value || '').trim())); }
+const LLM_PRESETS = {
+  deepseek: { url: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+  openai: { url: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+  qwen: { url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+  kimi: { url: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
+  zhipu: { url: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash' },
+  siliconflow: { url: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3' },
+  openrouter: { url: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-chat' },
+  ollama: { url: 'http://localhost:11434/v1', model: 'qwen2.5:7b' },
+};
+if ($('#cfg-provider')) {
+  $('#cfg-provider').onchange = () => {
+    const v = $('#cfg-provider').value;
+    if (!v) return;
+    if (v === 'other') { toast('请自行填写接口地址与模型（模型也可手动输入）'); return; }
+    const p = LLM_PRESETS[v];
+    if (!p) return;
+    $('#cfg-url').value = p.url;
+    $('#cfg-model').value = testKeyActive() ? 'deepseek-chat' : p.model;
+    toast('已按所选模型提供商填入地址与模型，还差 API Key（Ollama 本地模型可填任意占位 Key）');
+  };
+}
+if ($('#cfg-model')) {
+  $('#cfg-model').onchange = () => {
+    if (testKeyActive() && $('#cfg-model').value.trim() !== 'deepseek-chat') {
+      $('#cfg-model').value = 'deepseek-chat';
+      const sel = $('#cfg-model-select'); if (sel) sel.value = 'deepseek-chat';
+      toast('当前使用测试 API Key，模型只能是 deepseek-chat；要换模型请改用自己的 API Key', true);
+    }
+  };
+}
+if ($('#cfg-model-select')) {
+  $('#cfg-model-select').onchange = () => {
+    const val = $('#cfg-model-select').value;
+    if (!val) return;
+    if (testKeyActive() && val !== 'deepseek-chat') {
+      $('#cfg-model-select').value = 'deepseek-chat';
+      toast('当前使用测试 API Key，模型只能是 deepseek-chat；要换模型请改用自己的 API Key', true);
+      return;
+    }
+    $('#cfg-model').value = val;
+  };
+}
+if ($('#btn-fetch-models')) {
+  $('#btn-fetch-models').onclick = async () => {
+    const st = $('#cfg-model-status');
+    const btn = $('#btn-fetch-models');
+    btn.disabled = true; st.textContent = '正在获取模型列表…（最多 20 秒）';
+    try {
+      const r = await api('/models', {
+        baseUrl: $('#cfg-url').value.trim(),
+        apiKey: $('#cfg-key').value.trim() || undefined,
+      });
+      if (r.ok && Array.isArray(r.models) && r.models.length) {
+        const dl = $('#cfg-model-list');
+        dl.innerHTML = r.models.map((m) => `<option value="${String(m).replace(/"/g, '&quot;')}"></option>`).join('');
+        const sel = $('#cfg-model-select');
+        const cur = $('#cfg-model').value.trim();
+        const opts = ['<option value="">— 从已获取的模型中选择 —</option>'];
+        for (const m of r.models) {
+          const esc = String(m).replace(/"/g, '&quot;');
+          opts.push(`<option value="${esc}">${esc}${m === cur ? '（当前）' : ''}</option>`);
+        }
+        if (cur && !r.models.includes(cur)) opts.push(`<option value="${cur.replace(/"/g, '&quot;')}">${cur}（当前，不在列表）</option>`);
+        sel.innerHTML = opts.join('');
+        sel.value = cur || '';
+        if (testKeyActive()) {
+          $('#cfg-model').value = 'deepseek-chat'; sel.value = 'deepseek-chat';
+          st.textContent = `获取到 ${r.models.length} 个模型（已填入下拉框）；测试 API 固定使用 deepseek-chat。`;
+        } else {
+          st.textContent = `获取到 ${r.models.length} 个模型：可在「已获取模型」下拉框选择，或在「模型」框继续手动填写。`;
+          if (!cur) { $('#cfg-model').value = r.models[0]; sel.value = r.models[0]; }
+          else if (!r.models.includes(cur)) {
+            const first = r.models[0];
+            const ok = await uiConfirm('切换模型', `获取到 ${r.models.length} 个模型，但当前模型 ${cur} 不在列表中。\n是否切换为 ${first}？`);
+            if (ok) { $('#cfg-model').value = first; sel.value = first; }
+            else { sel.value = ''; }
+          }
+        }
+        toast(`获取到 ${r.models.length} 个模型`);
+      } else {
+        st.textContent = '获取失败：' + ((r && r.error) || '该服务未返回模型列表，可手动填写模型名');
+        toast('获取模型失败', true);
+      }
+    } catch (e) { st.textContent = '获取失败：' + e.message; toast(e.message, true); }
+    finally { btn.disabled = false; }
+  };
+}
+if ($('#btn-test-api')) {
+  $('#btn-test-api').onclick = async () => {
+    const out = $('#cfg-test-result');
+    const btn = $('#btn-test-api');
+    btn.disabled = true; out.textContent = 'Flash 连接测试中…（最多 20 秒）';
+    try {
+      const t0 = Date.now();
+      const r = await api('/testapi', {
+        baseUrl: $('#cfg-url').value.trim(),
+        apiKey: $('#cfg-key').value.trim() || undefined,
+        model: $('#cfg-model').value.trim(),
+      });
+      const ms = Date.now() - t0;
+      if (r.ok) {
+        out.textContent = `✓ 连接成功（${ms} ms，模型 ${r.model || ''}）`;
+        toast('API 连接成功');
+      } else {
+        out.textContent = `✗ 连接失败：${r.error || '未知错误'}`;
+        toast('API 连接失败：' + (r.error || '未知错误'), true);
+      }
+    } catch (e) {
+      out.textContent = '✗ 连接失败：' + e.message;
+      toast(e.message, true);
+    } finally { btn.disabled = false; }
+  };
+}
+if ($('#cfg-key')) $('#cfg-key').oninput = () => { if (CFG && CFG.testKey) { const h = $('#cfg-testkey-hint'); if (h) h.textContent = $('#cfg-key').value.trim() ? '已填写新的 API Key：保存后解除测试 Key 的模型限制，保存前也可先切换模型与测试连接。' : '当前使用测试 API Key：模型固定为 deepseek-chat，更改会被恢复；如需其他模型请换成自己的 API Key。'; } };
 $('#btn-ask').onclick = ask;
 $('#ask-input').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) ask(); };
 $('#drug-search').oninput = renderDrugs;
