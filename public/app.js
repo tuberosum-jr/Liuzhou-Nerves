@@ -1,6 +1,6 @@
 /* Liuzhou Nerves · 柳州模拟器 · 前端 */
 let S = null, CFG = null, CNY = 2.682;
-let APP_VER = '', APP_NAME = '';
+let APP_VER = '', APP_NAME = '', deptChooserOpen = false;
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const money = (n) => Number(n).toFixed(1);
@@ -205,7 +205,12 @@ function openDialog(title, html) {
   const x = document.createElement('button');
   x.className = 'wb close';
   x.textContent = '✕';
-  x.onclick = () => closeDialog(el);
+  x.onclick = () => {
+    const wasWizard = el.dataset && el.dataset.wizard === '1';
+    if (el.dataset && el.dataset.deptChooser === '1' && deptChooserOpen) { toast('请先选择科室（或点「去配置 API」）', true); return; }
+    closeDialog(el);
+    if (wasWizard) resumeDepartmentIfNeeded();
+  };
   wb.appendChild(x);
   bar.appendChild(t); bar.appendChild(wb);
   const body = document.createElement('div');
@@ -237,6 +242,10 @@ function closeDialog(target) {
   else if (target && target.target && target.target.closest) el = target.target.closest('.dialog');
   if (!el) el = dlgStack[dlgStack.length - 1];
   if (!el) return;
+  if (el.dataset && el.dataset.deptChooser === '1' && deptChooserOpen) {
+    toast('请先选择科室（或点「去配置 API」）', true);
+    return;
+  }
   const i = dlgStack.indexOf(el);
   if (i >= 0) dlgStack.splice(i, 1);
   el.remove();
@@ -1603,14 +1612,20 @@ let TESTKEY = { configured: false, masked: null };
 
 function closeWizardDialogs() {
   dlgStack.slice().forEach((d) => { if (d.dataset && d.dataset.wizard === '1') { const i = dlgStack.indexOf(d); if (i >= 0) dlgStack.splice(i, 1); d.remove(); } });
+  resumeDepartmentIfNeeded();
+}
+/* 配置流程结束（保存 Key / 测试 Key / 离线跳过 / 关闭弹窗）后，若还没选科室，必须回到科室选择 */
+function resumeDepartmentIfNeeded() {
+  if (!(S && !S.department && !deptChooserOpen)) return;
+  setTimeout(() => { if (S && !S.department && !deptChooserOpen) showDepartmentChooser(); }, 30);
 }
 function showWelcome(opts) {
   const offlineDay = opts && opts.offlineDay;
-  const c = openDialog(offlineDay ? `离线模式提醒（第 ${offlineDay} 天）` : '欢迎来到柳州模拟器', `
-    <div class="sec"><h2 style="font-size:16px;margin-bottom:8px">柳州模拟器 · Liuzhou Nerves</h2>
+  const c = openDialog(offlineDay ? `离线模式提醒（第 ${offlineDay} 天）` : '欢迎来到柳州模拟器 Expansion', `
+    <div class="sec"><h2 style="font-size:16px;margin-bottom:8px">柳州模拟器 · Liuzhou Nerves Expansion</h2>
       ${offlineDay ? `<div class="warn" style="margin-bottom:10px">⚠ 你当前处于<b>离线模式</b>（第 ${offlineDay} 天）：AI 病例、处方点评、用药助手、量表评定不可用，评价退回规则引擎。配置 API 后即可获得完整玩法。</div>` : ''}
-      <p style="line-height:1.8">这是一款精神科门诊经营游戏。部分功能（AI 病例、处方点评、用药助手）需要调用大模型 API。<br>
-      请选择你的身份：</p></div>
+      <p style="line-height:1.8">这是一款多科室门诊经营游戏（Expansion 实验分支，对应本体 V1.4.15b）。部分功能（AI 病例、处方点评、用药助手、非精神科生成）需要调用大模型 API。<br>
+      请先配置身份/API；关闭本向导后会回到<b>科室选择</b>。</p></div>
     <div class="sec">
       <label style="display:block;margin-bottom:4px">测试密钥（仅受邀测试者需要；访客可留空）</label>
       <input id="w-token" class="input" style="width:100%" placeholder="粘贴测试密钥">
@@ -1649,12 +1664,12 @@ function showWelcome(opts) {
   inp.onchange = check;
   btn.onclick = () => { if (tokenOk) showTester(inp.value.trim()); };
   c.querySelector('#w-guest').onclick = () => showKeyForm('guest');
-  c.querySelector('#w-skip').onclick = (e) => { e.preventDefault(); closeDialog(); toast('已进入离线模式，可在「设置」里重新运行向导'); };
-  // 直接点 ✕ 关闭时也视为离线，避免每次刷新都弹向导
+  c.querySelector('#w-skip').onclick = (e) => { e.preventDefault(); closeWizardDialogs(); toast('已跳过配置，可在「设置」里重新配置'); };
+  // 直接点 ✕ 关闭时也视为离线；若还没选科室，之后会重新弹出科室选择
   const dlgEl = dlgStack[dlgStack.length - 1];
   if (dlgEl) {
     const x = dlgEl.querySelector('.wb.close');
-    if (x) x.onclick = () => { closeDialog(dlgEl); };
+    if (x) x.onclick = () => { closeWizardDialogs(); toast('已跳过配置'); };
   }
 }
 
@@ -1772,8 +1787,10 @@ async function boot() {
 /* ---------------- Expansion：科室选择 ---------------- */
 let APP_EDITION = 'Liuzhou Nerves Expansion', APP_BASE_VERSION = 'V1.4.15b';
 async function showDepartmentChooser() {
+  if (deptChooserOpen) return;
+  deptChooserOpen = true;
   let info;
-  try { info = await api('/departments'); } catch (e) { toast('读取科室列表失败：' + e.message, true); return; }
+  try { info = await api('/departments'); } catch (e) { deptChooserOpen = false; toast('读取科室列表失败：' + e.message, true); return; }
   const presets = (info.presets || []).filter((p) => p.id !== 'psychiatry');
   const c = openDialog('选择科室', `
     <div class="sec"><p style="line-height:1.8"><b>${info.edition || APP_EDITION} ${info.version || APP_VER}</b><br>
@@ -1795,6 +1812,8 @@ async function showDepartmentChooser() {
       <p class="hint">自定义科室名最多 20 字；将按该科室生成基础配置。</p></div>
     <div class="rx-foot"><span style="flex:1"></span>
       <button id="dept-config" class="btn">去配置 API</button></div>`);
+  const deptDlg = c.closest('.dialog');
+  if (deptDlg) deptDlg.dataset.deptChooser = '1';
   const msg = c.querySelector('#dept-msg');
   const selectDept = async (body, label, wait) => {
     const hasProgress = (S.queue || []).some((x) => !x.done) || ((S.stats && S.stats.rx) || []).length > 0
@@ -1811,6 +1830,7 @@ async function showDepartmentChooser() {
       S = res.state;
       if (res.config) CFG = res.config;
       ld.close();
+      deptChooserOpen = false;
       closeDialog(c.closest('.dialog'));
       render();
       if (!(S.queue || []).length) { try { const n = await api('/newday'); S = n.state; } catch (e) { toast(e.message, true); } }
@@ -1838,6 +1858,7 @@ async function showDepartmentChooser() {
     selectDept({ name }, name, true);
   };
   c.querySelector('#dept-config').onclick = () => {
+    deptChooserOpen = false;
     closeDialog(c.closest('.dialog'));
     if (CFG && CFG.locked) showUnlockDialog();
     else if (CFG && CFG.plainKey) showSetMasterDialog();
@@ -2126,7 +2147,7 @@ document.addEventListener('click', (e) => { if (!e.target.closest('.menubar')) h
 $('#m-newday').onclick = () => { hideMenus(); newDay(); };
 $('#m-saves').onclick = () => { hideMenus(); goTab('settings'); };
 $('#m-refresh').onclick = () => { hideMenus(); location.reload(); };
-$('#m-close-all').onclick = () => { hideMenus(); dlgStack.slice().forEach((d) => closeDialog(d)); toast('已关闭所有弹窗'); };
+$('#m-close-all').onclick = () => { hideMenus(); dlgStack.slice().forEach((d) => { if (!(d.dataset && d.dataset.deptChooser === '1' && deptChooserOpen)) closeDialog(d); }); toast('已关闭可关闭的弹窗'); };
 $('#m-reset-layout').onclick = () => { hideMenus(); Object.keys(localStorage).filter((k) => /^lc_/.test(k)).forEach((k) => localStorage.removeItem(k)); location.reload(); };
 $('#m-wizard').onclick = () => { hideMenus(); showWelcome(); };
 $('#m-reset').onclick = async () => {

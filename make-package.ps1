@@ -33,28 +33,35 @@ $startBat = @'
 cd /d "%~dp0"
 set "NODE=%~dp0node\node.exe"
 if not exist "%NODE%" set "NODE=node"
-netstat -ano | findstr /C:":7788" | findstr /C:"LISTENING" >nul
+set "PORT=7788"
+:findport
+netstat -ano | findstr /C:":%PORT% " | findstr /C:"LISTENING" >nul
 if not errorlevel 1 (
-  echo Game is already running. Opening browser...
-  start "" http://localhost:7788
-  exit /b 0
+  set /a PORT+=1
+  if %PORT% GTR 7807 goto noport
+  goto findport
 )
-echo Starting Liuzhou Nerves server...
-start "Liuzhou Nerves Server" /min "%NODE%" server.js
+echo Starting Liuzhou Nerves Expansion server on http://localhost:%PORT% ...
+start "Liuzhou Nerves Expansion Server" /min "%NODE%" server.js
 timeout /t 2 >nul
-start "" http://localhost:7788
+start "" http://localhost:%PORT%
 exit /b 0
+:noport
+echo No free port in 7788-7807. Close some game servers and retry.
+pause
+exit /b 1
 '@
 [IO.File]::WriteAllText((Join-Path $out 'start.bat'), ($startBat -replace "`r?`n", "`r`n"), (New-Object System.Text.ASCIIEncoding))
 
 # 使用说明
 $readme = @'
-柳州模拟器 · Liuzhou Nerves Expansion（便携离线版 V0.0.0）
+柳州模拟器 · Liuzhou Nerves Expansion（便携离线版 V0.0.1）
 ================================================
 
 对应本体：Liuzhou Nerves V1.4.15b（Hydram Pump）
   - 进入游戏先选择科室：精神科沿用本体 V1.4.15b
   - 非精神科（含全科、预设专科、自定义科室）基础用药/处置/检查由 LLM 生成，需要 API Key；首次生成请耐心等待
+  - 启动器会自动寻找空闲端口（7788 起），不会打开到别的游戏实例；实际地址以启动窗口/自动打开的浏览器为准
 
 字体说明
   - 含开源仿宋字体 Fandol Fang（GPLv3 + 字体例外），许可与说明见 public/fonts/COPYING、README

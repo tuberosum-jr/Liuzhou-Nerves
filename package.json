@@ -1,6 +1,6 @@
 {
   "name": "liuzhou-nerves-expansion",
-  "version": "0.0.0-expansion",
+  "version": "0.0.1-expansion",
   "private": true,
   "description": "柳州模拟器 · Liuzhou Nerves Expansion — 多科室门诊处方与经营模拟实验分支（对应本体 V1.4.15b）",
   "engines": {

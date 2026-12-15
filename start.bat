@@ -14,18 +14,27 @@ if /i "%NODE%"=="node" (
     exit /b 1
   )
 )
-netstat -ano | findstr /C:":7788" | findstr /C:"LISTENING" >nul
+set "PORT=7788"
+:findport
+netstat -ano | findstr /C:":%PORT% " | findstr /C:"LISTENING" >nul
 if not errorlevel 1 (
-  echo Game is already running. Opening browser...
-  start "" http://localhost:7788
-  exit /b 0
+  set /a PORT+=1
+  if %PORT% GTR 7807 goto noport
+  goto findport
 )
 echo.
-echo   Liuzhou Nerves starting...  http://localhost:7788
+echo   Liuzhou Nerves Expansion starting...  http://localhost:%PORT%
 echo   Keep this window open. Close it to stop the game.
 echo.
-start "" http://localhost:7788
+start "" http://localhost:%PORT%
 "%NODE%" server.js
 echo.
 echo   Server stopped.
 pause
+exit /b 0
+:noport
+echo.
+echo   [ERROR] No free port in 7788-7807. Close some game servers and retry.
+echo.
+pause
+exit /b 1
