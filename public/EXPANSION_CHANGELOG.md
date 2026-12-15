@@ -3,6 +3,16 @@
 > 独立于 Liuzhou Nerves 本体的更新日志。Expansion 使用独立的版本线（`expansion-v...`），发行不占本体 Release 的 Latest 标记，也不跟随本体的高速更新节奏。
 > 每组版本都会注明所映射/对应的 Liuzhou Nerves 本体版本；精神科模式直接沿用该本体版本的内容。
 
+## Expansion V0.0.4 · 2026-12-15 23:25
+
+**对应本体：Liuzhou Nerves V1.4.15d（Hydram Pump）**
+
+### make-testkey.bat 重新支持双击交互
+- 与本体 V1.4.15d 同步：双击 `make-testkey.bat`（不带参数）会依次提示 API Key、前缀（默认 `LNTEST-`）、是否写入 `testkey.txt`（默认写入）
+- 命令行参数用法保持不变：`make-testkey.bat <apiKey> --prefix <前缀> [--write]`
+- 写入后提示 `testkey.txt` 必须与 `server.js` 在同一目录，且需要重启游戏服务才会加载
+- 说明：`make-testkey.js/bat` 随源码包和便携包分发；如果你手动复制了服务器、`lib`、`public` 但没有带这两个文件和 node 运行时，就无法生成测试密钥——请使用完整发行包或同时带上 `make-testkey.bat`、`make-testkey.js`、`node\node.exe`
+
 ## Expansion V0.0.3 · 2026-12-15 23:10
 
 **对应本体：Liuzhou Nerves V1.4.15c（Hydram Pump）**

@@ -1662,7 +1662,7 @@ function showWelcome(opts) {
   const c = openDialog(offlineDay ? `离线模式提醒（第 ${offlineDay} 天）` : '欢迎来到柳州模拟器 Expansion', `
     <div class="sec"><h2 style="font-size:16px;margin-bottom:8px">柳州模拟器 · Liuzhou Nerves Expansion</h2>
       ${offlineDay ? `<div class="warn" style="margin-bottom:10px">⚠ 你当前处于<b>离线模式</b>（第 ${offlineDay} 天）：AI 病例、处方点评、用药助手、量表评定不可用，评价退回规则引擎。配置 API 后即可获得完整玩法。</div>` : ''}
-      <p style="line-height:1.8">这是一款多科室门诊经营游戏（Expansion 实验分支，对应本体 V1.4.15c）。部分功能（AI 病例、处方点评、用药助手、非精神科生成）需要调用大模型 API。<br>
+      <p style="line-height:1.8">这是一款多科室门诊经营游戏（Expansion 实验分支，对应本体 V1.4.15d）。部分功能（AI 病例、处方点评、用药助手、非精神科生成）需要调用大模型 API。<br>
       请先配置身份/API；关闭本向导后会回到<b>科室选择</b>。</p></div>
     <div class="sec">
       <label style="display:block;margin-bottom:4px">测试密钥（仅受邀测试者需要；访客可留空）</label>
@@ -1796,7 +1796,7 @@ function bootWizardDone() {
 async function boot() {
   const r = await api('/state');
   S = r.state; CFG = r.config; CNY = r.cny; TESTKEY = r.testkey || TESTKEY;
-  APP_VER = r.ver || ''; APP_NAME = r.verName || ''; APP_EDITION = r.edition || 'Liuzhou Nerves Expansion'; APP_BASE_VERSION = r.baseVersion || 'V1.4.15c';
+  APP_VER = r.ver || ''; APP_NAME = r.verName || ''; APP_EDITION = r.edition || 'Liuzhou Nerves Expansion'; APP_BASE_VERSION = r.baseVersion || 'V1.4.15d';
   const verEl = $('#ver'); if (verEl) verEl.textContent = APP_EDITION + ' ' + (r.ver || '') + (r.verName ? ' (' + r.verName + ')' : '');
   // 分类筛选下拉
   const cf = $('#cat-filter');
@@ -1823,7 +1823,7 @@ async function boot() {
 }
 
 /* ---------------- Expansion：科室选择 ---------------- */
-let APP_EDITION = 'Liuzhou Nerves Expansion', APP_BASE_VERSION = 'V1.4.15c';
+let APP_EDITION = 'Liuzhou Nerves Expansion', APP_BASE_VERSION = 'V1.4.15d';
 async function showDepartmentChooser() {
   if (deptChooserOpen) return;
   deptChooserOpen = true;
@@ -2218,7 +2218,7 @@ $('#m-help-about').onclick = () => {
   const releases = repo + '/releases';
   const c = openDialog('关于', `<div class="sec"><div class="tx" style="line-height:1.9"><b>柳州模拟器 · Liuzhou Nerves Expansion</b><br>
     版本：${APP_VER || ''}${APP_NAME ? ' (' + APP_NAME + ')' : ''}<br>
-    对应本体：Liuzhou Nerves ${APP_BASE_VERSION || 'V1.4.15c'}（选择精神科时内容与本体的该版本一致）<br>
+    对应本体：Liuzhou Nerves ${APP_BASE_VERSION || 'V1.4.15d'}（选择精神科时内容与本体的该版本一致）<br>
     这是独立实验分支：非精神科科室的基础用药/处置/检查由 LLM 生成，整体仍在早期阶段，欢迎反馈。<br>
     一款精神科/多科室门诊处方与经营模拟游戏；内容均为虚构，不构成任何医疗建议。<br>背景图片来源于网络，版权归原作者及权利方所有；如涉侵权请联系删除，我们深表歉意。<br>
     GitHub 仓库：<a href="${repo}" target="_blank" rel="noopener">${repo}</a><br>
