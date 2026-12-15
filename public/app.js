@@ -289,7 +289,42 @@ async function delSlot(n) {
   try { await api('/save/delete', { slot: n }); toast('已删除'); refreshSaves(); } catch (e) { toast(e.message, true); }
 }
 
-function render() { renderHud(); renderPatients(); renderDrugs(); renderFollow(); renderScales(); renderTests(); renderAudits(); renderRxLog(); renderStats(); renderLog(); renderConfig(); renderSavesList(); }
+function render() { renderHud(); renderPatients(); renderDrugs(); renderFollow(); renderScales(); renderTests(); renderAudits(); renderRxLog(); renderStats(); renderLog(); renderConfig(); renderSavesList(); refreshOpenRxWidgets(); }
+
+/* 药品/处置引进或采购后，已打开的患者处方窗口要同步出现新项目（不重置已填剂量/频次等） */
+function refreshOpenRxWidgets() {
+  if (!S || !S.drugs) return;
+  const use = (S.stats && S.stats.serviceUse) || {};
+  document.querySelectorAll('#svc-rows tr').forEach((tr) => {
+    const sel = tr.querySelector('.svc-sel'); if (!sel) return;
+    const cur = sel.value;
+    const list = (S.services || []).filter((s) => s.owned !== false).slice()
+      .sort((a, b) => ((use[b.id] || 0) - (use[a.id] || 0)) || a.name.localeCompare(b.name, 'zh'));
+    sel.innerHTML = list.map((s) => `<option value="${s.id}">${s.name}（${s.price} cyen，已用${use[s.id] || 0}次）</option>`).join('');
+    if (list.some((s) => s.id === cur)) sel.value = cur;
+    if (sel.onchange) sel.onchange();
+  });
+  document.querySelectorAll('#rx-rows tr').forEach((tr) => {
+    const hid = tr.querySelector('.rx-drug');
+    const d = hid && S.drugs.find((x) => x.id === hid.value);
+    if (d) {
+      const specSel = tr.querySelector('.rx-spec');
+      if (specSel) {
+        const prev = specSel.value;
+        specSel.innerHTML = specOptions(d);
+        if ([...specSel.options].some((o) => o.value === prev)) specSel.value = prev;
+        else {
+          const first = (d.specs || []).find((s) => s.stock > 0);
+          if (first) specSel.value = first.sid;
+        }
+        if (specSel.value !== prev && specSel.onchange) specSel.onchange();
+        else calcRx();
+      }
+    }
+    const panel = tr.querySelector('.drug-panel');
+    if (panel && !panel.classList.contains('hidden')) renderDrugPanelInto(tr, panel);
+  });
+}
 
 function renderHud() {
   $('#hud-day').textContent = S.day;
@@ -732,14 +767,8 @@ function drugTreeHtml() {
       <div class="tree-kids hidden" data-kids="${c}">${items}</div>`;
   }).join('');
 }
-function toggleDrugPanel(tr, ev) {
-  ev.stopPropagation();
-  const panel = tr.querySelector('.drug-panel');
-  const isHidden = panel.classList.contains('hidden');
-  document.querySelectorAll('.drug-panel').forEach((p) => p.classList.add('hidden'));
-  if (!isHidden) return;
+function renderDrugPanelInto(tr, panel) {
   panel.innerHTML = drugTreeHtml();
-  panel.classList.remove('hidden');
   panel.onclick = (e) => e.stopPropagation();
   panel.querySelectorAll('.tree-cat').forEach((cat) => {
     cat.onclick = () => {
@@ -758,6 +787,15 @@ function toggleDrugPanel(tr, ev) {
       if (tr._syncSpecs) tr._syncSpecs();
     };
   });
+}
+function toggleDrugPanel(tr, ev) {
+  ev.stopPropagation();
+  const panel = tr.querySelector('.drug-panel');
+  const isHidden = panel.classList.contains('hidden');
+  document.querySelectorAll('.drug-panel').forEach((p) => p.classList.add('hidden'));
+  if (!isHidden) return;
+  renderDrugPanelInto(tr, panel);
+  panel.classList.remove('hidden');
 }
 /* 患者弹窗局部刷新：只更新量表/检查/问答，不动已填医嘱 */
 function scaleLabel(s) {
@@ -1115,7 +1153,7 @@ function addSvcRow(pre) {
     <td class="svc-sub">—</td><td class="svc-cls">—</td>
     <td><button type="button" class="btn svc-del">删</button></td>`;
   const calc = () => {
-    const s = list.find((x) => x.id === tr.querySelector('.svc-sel').value);
+    const s = (S.services || []).find((x) => x.id === tr.querySelector('.svc-sel').value) || list.find((x) => x.id === tr.querySelector('.svc-sel').value);
     const n = Math.max(1, Number(tr.querySelector('.svc-times').value) || 1);
     tr.querySelector('.svc-sub').textContent = s ? (s.price * n).toFixed(2) + ' cyen' : '—';
     tr.querySelector('.svc-cls').textContent = s ? (s.insClass || '丙') + '类' : '—';
