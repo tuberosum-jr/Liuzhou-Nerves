@@ -1,13 +1,19 @@
-# 柳州模拟器 · Liuzhou Nerves
+# 柳州模拟器 · Liuzhou Nerves Expansion
 
-一款跑在本机的 **Windows XP 风格精神科门诊模拟游戏**：你是门诊医生，接诊患者、看病例、开处方、做检查与量表、安排复诊、进货经营、攒声望，并接受鱼峰区卫健委的随机稽查。
+一款跑在本机的 **Windows XP 风格多科室门诊模拟游戏（Expansion 实验分支）**：你是门诊医生，接诊患者、看病例、开处方、做检查与量表、安排复诊、进货经营、攒声望，并接受鱼峰区卫健委的随机稽查。
+
+> **分支说明**：这是从 Liuzhou Nerves 本体分出的独立实验分支 **Liuzhou Nerves Expansion**，版本 **V0.0.0**。
+> - **对应本体：Liuzhou Nerves V1.4.15b（Hydram Pump）**；选择精神科时，病例、药品、量表、评分与稽查完整沿用该本体版本
+> - 独立版本线：`V0.0.0` 起；发行 tag 用 `expansion-v...`，**不占用本体的 Latest 标记**，也不跟随本体的高速更新节奏
+> - 进入游戏时先选择科室：**精神科**（对应上述本体版本）、**预设其他科室（含全科）**或**自定义科室**；非精神科的基础用药、处置、检查由 LLM 生成（需要 API Key / 测试密钥），首次生成请耐心等待
+> - 独立更新日志：[public/EXPANSION_CHANGELOG.md](public/EXPANSION_CHANGELOG.md)（每条注明对应的本体版本）；本体 `CHANGELOG.md` 保持不变
 
 处方点评、病例生成、患者反馈与用药助手由你自己的 OpenAI 兼容大模型 API 驱动（DeepSeek 等）；不配 API 时部分核心功能会被拦截并提示配置。
 
 - 语言：中文（简体）
 - 平台：Windows（`start.bat`）；任何装有 Node.js 18+ 的系统可手动运行
 - 依赖：零 npm 依赖（仅 Node.js 内置模块 + 浏览器）
-- 当前版本：**V1.4.15b（Hydram Pump）**
+- 当前版本：**V0.0.0（Expansion）**；对应本体 **V1.4.15b（Hydram Pump）**
 
 > ⚠️ 本游戏为虚构模拟内容，**不构成任何医疗建议**。游戏中的药物剂量、评分、稽查与处罚均为游戏机制，请勿据此用药或处理真实事务。
 
@@ -15,6 +21,7 @@
 
 ## 玩法概览
 
+- **科室选择**：开局先选科室。精神科沿用本体 V1.4.15b；其他预设科室（全科、心内、消化、神内、内分泌、呼吸、儿科、急诊）与自定义科室由 LLM 生成基础用药/处置/检查；非精神科病例由 LLM 按科室语境生成。本科室用药类目为「本科室基础用药（LLM 生成）」。
 - **接诊**：每天刷出患者，病例包含主诉、现病史、既往史、查体、经济情况、诊断与风险；复杂病例占比随声望提高。
 - **开方**：可选择最多 4 种药（剂量、频次、疗程、盒数），处置项目（CBT、心理教育、rTMS 等）可自由添加；中成药按说明书每次量与频次计算盒数；处方行显示「≈X 天」可用天数。
 - **点评与患者反馈**：AI 从疗效 / 经济 / 合理性评分，并给患者一句带五色情绪（绿蓝黄橙红）的反馈；患者可能因副作用、无效、难沟通、价格而叠加不满，甚至向卫健委投诉。
@@ -94,6 +101,7 @@ node make-testkey.js sk-xxxxx --prefix "DD2026-" --write  # 同时写入 testkey
 liuzhou-nerves/
 ├─ server.js              # 后端入口（状态、药品库、病例、评分、稽查等路由与逻辑）
 ├─ lib/                   # 解耦的纯函数模块（util: 通用工具；revisit: 复诊概率与爽约模型）
+├─ lib/departments.js     # Expansion：科室预设/自定义与 LLM 起步配置提示词
 ├─ start.bat / start.ps1  # Windows 启动脚本
 ├─ reset.bat              # 清理存档（调用 /api/reset 或删除存档文件）
 ├─ make-testkey.js/.bat   # 生成测试密钥
@@ -102,7 +110,8 @@ liuzhou-nerves/
 │  ├─ index.html          # 主界面（XP 风格）
 │  ├─ app.js              # 前端逻辑（窗口、处方、模板、菜单、向导）
 │  ├─ style.css           # XP 主题与公文排版
-│  ├─ CHANGELOG.md        # 更新日志（从 V1.3.22 起）
+│  ├─ CHANGELOG.md        # 本体更新日志（从 V1.3.22 起，保持不变）
+│  ├─ EXPANSION_CHANGELOG.md # Expansion 独立更新日志（注明对应本体版本）
 │  ├─ fonts/              # Fandol Fang 开源仿宋（含 COPYING/README）；系统字体 .ttf 不提交
 │  └─ bg/                 # 背景图（发布前请确认版权）
 └─ package.json
@@ -123,13 +132,16 @@ liuzhou-nerves/
 
 ## 更新日志
 
-详见 [public/CHANGELOG.md](public/CHANGELOG.md)。版本按 `Vx.y.z（代号）· 时间` 记录；从 V1.4.9a 起有精确时间。
+详见 [public/EXPANSION_CHANGELOG.md](public/EXPANSION_CHANGELOG.md)（Expansion 独立更新日志，注明每组版本对应的本体版本）。本体沿用 [public/CHANGELOG.md](public/CHANGELOG.md)。
 
 ## 已知限制
 
 - 主要面向 Windows 便携游玩；Linux/macOS 需自行安装 Node.js 后运行 `node server.js`。
 - AI 输出可能出错；点评、患者反馈与稽查报告均为游戏设定，不应用于现实医疗判断。
 - 没有内置「放弃存档」以外的账号/云同步；存档只在本地。
+- **Expansion V0.0.0 实验性**：非精神科（预设含全科、自定义科室）为「LLM 生成基础配置 + AI 病例」的基础模式；评分/点评提示词已做科室语境替换，但可能残留精神科措辞或不够贴合专科。用药助手、量表生成、引进检查/处置等辅助功能仍偏精神科语境。
+- 非精神科需要可用的 LLM API（API Key/测试密钥）+ 网络；生成失败时会提示重试或改选精神科。精神科模式离线也可正常游玩。
+- 旧存档（本体进度）默认归入精神科；要改选其他科室请使用「文件 → 重新开档」（会清空当前进度）。
 - 仿宋使用内置 Fandol Fang；黑体与公文标题依赖系统字体，个别系统上会显示为微软雅黑/宋体。
 
 ## 图片素材声明（侵删致歉）

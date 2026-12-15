@@ -49,8 +49,12 @@ exit /b 0
 
 # 使用说明
 $readme = @'
-柳州模拟器 · Liuzhou Nerves（便携离线版）
+柳州模拟器 · Liuzhou Nerves Expansion（便携离线版 V0.0.0）
 ================================================
+
+对应本体：Liuzhou Nerves V1.4.15b（Hydram Pump）
+  - 进入游戏先选择科室：精神科沿用本体 V1.4.15b
+  - 非精神科（含全科、预设专科、自定义科室）基础用药/处置/检查由 LLM 生成，需要 API Key；首次生成请耐心等待
 
 字体说明
   - 含开源仿宋字体 Fandol Fang（GPLv3 + 字体例外），许可与说明见 public/fonts/COPYING、README
@@ -94,7 +98,7 @@ $readme = @'
 $verLine = (Select-String -Path (Join-Path $root 'server.js') -Pattern "const APP_VERSION = '([^']+)'" | Select-Object -First 1)
 $ver = if ($verLine) { $verLine.Matches[0].Groups[1].Value } else { 'V0.0.0' }
 Get-ChildItem $dist -Filter 'LiuzhouNerves*.zip' -ErrorAction SilentlyContinue | Remove-Item -Force
-$zip = Join-Path $dist ("LiuzhouNerves-win64-$ver.zip")
+$zip = Join-Path $dist ("LiuzhouNerves-Expansion-win64-$ver.zip")
 Add-Content -Path (Join-Path $out '使用说明.txt') -Value ("版本：" + $ver) -Encoding UTF8
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path (Join-Path $out '*') -DestinationPath $zip -CompressionLevel Optimal

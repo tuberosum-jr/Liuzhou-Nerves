@@ -10,10 +10,11 @@ const FREQS = ['qd（每日1次）', 'bid（每日2次）', 'tid（每日3次）
 
 /* 药品分类（用于下拉分组与药房筛选） */
 /* 药品分类（按药理机制） */
-const CAT_ORDER = ['ssri', 'snri', 'ndri', 'nassa', 'sms', 'mt', 'sari', 'tca',
+const CAT_ORDER = ['general', 'ssri', 'snri', 'ndri', 'nassa', 'sms', 'mt', 'sari', 'tca',
   'sga_pa', 'sga_multi', 'lithium', 'aed', 'benzo', 'z', 'dora',
   'azapirone', 'gaba', 'beta', 'tcm', 'herb', 'doc', 'stim', 'nri', 'alpha2', 'ache', 'nmda', 'opioid', 'antiaddict', 'hormone', 'meme', 'other'];
 const CAT_NAME = {
+  general: '本科室基础用药（LLM 生成）',
   ssri: 'SSRI（5-HT 再摄取抑制）', snri: 'SNRI（5-HT/NE 再摄取抑制）',
   ndri: 'NDRI（NE/DA 再摄取抑制）', nassa: 'NaSSA（NE/5-HT 能）',
   sms: 'SMS（多模式 5-HT 能）', mt: 'MT1/MT2 受体激动剂',
@@ -1384,7 +1385,8 @@ function maybeShowRevoked(force) {
       revokedShownFor = null;
       closeDialog();
       render();
-      toast('已重新开档，请重新开始');
+      if (!S.department) showDepartmentChooser();
+      else toast('已重新开档，请重新开始');
     } catch (e) { toast(e.message, true); }
   };
 }
@@ -1741,8 +1743,8 @@ function bootWizardDone() {
 async function boot() {
   const r = await api('/state');
   S = r.state; CFG = r.config; CNY = r.cny; TESTKEY = r.testkey || TESTKEY;
-  const verEl = $('#ver'); if (verEl) verEl.textContent = (r.ver || '') + (r.verName ? ' (' + r.verName + ')' : '');
-  APP_VER = r.ver || ''; APP_NAME = r.verName || '';
+  APP_VER = r.ver || ''; APP_NAME = r.verName || ''; APP_EDITION = r.edition || 'Liuzhou Nerves Expansion'; APP_BASE_VERSION = r.baseVersion || 'V1.4.15b';
+  const verEl = $('#ver'); if (verEl) verEl.textContent = APP_EDITION + ' ' + (r.ver || '') + (r.verName ? ' (' + r.verName + ')' : '');
   // 分类筛选下拉
   const cf = $('#cat-filter');
   if (cf && cf.options.length <= 1) {
@@ -1752,16 +1754,95 @@ async function boot() {
       cf.appendChild(o);
     });
   }
-  if (!(S.queue || []).length) { try { const n = await api('/newday'); S = n.state; } catch (e) {} }
   rotateBg(true);
   setInterval(() => rotateBg(false), 9000);
   render(); status('就绪');
   refreshSaves();
   setTimeout(() => maybeShowRevoked(), 500);
+  // Expansion：全新存档先选择科室；选择之前不自动推进到第 1 天
+  if (!S.department) { showDepartmentChooser(); return; }
+  if (!(S.queue || []).length) { try { const n = await api('/newday'); S = n.state; } catch (e) {} }
+  render();
   // 启动流程：先解锁加密 Key → 明文 Key 提示设主密码 → 无 Key 显示向导
   if (CFG && CFG.locked) showUnlockDialog();
   else if (CFG && CFG.plainKey) showSetMasterDialog();
   else if (!CFG || !CFG.hasKey) showWelcome();
+}
+
+/* ---------------- Expansion：科室选择 ---------------- */
+let APP_EDITION = 'Liuzhou Nerves Expansion', APP_BASE_VERSION = 'V1.4.15b';
+async function showDepartmentChooser() {
+  let info;
+  try { info = await api('/departments'); } catch (e) { toast('读取科室列表失败：' + e.message, true); return; }
+  const presets = (info.presets || []).filter((p) => p.id !== 'psychiatry');
+  const c = openDialog('选择科室', `
+    <div class="sec"><p style="line-height:1.8"><b>${info.edition || APP_EDITION} ${info.version || APP_VER}</b><br>
+      对应本体：<b>Liuzhou Nerves ${info.baseVersion || APP_BASE_VERSION}</b>（选择精神科时完全沿用本体内容）</p>
+      <p class="hint">非精神科科室（含全科与自定义科室）的基础用药、处置与检查由 LLM 即时生成，首次进入请耐心等待（可能数十秒）；需要先配置可用的 API Key / 测试密钥。</p>
+      <p class="hint">若当前存档已有本体进度：选择精神科可继续原进度；选择其他科室会提示重新开档并清空进度（API 配置保留）。</p>
+      <div id="dept-msg" class="hint" style="min-height:18px"></div></div>
+    <div class="sec"><h4>精神科</h4>
+      <button class="btn primary" data-dept="psychiatry" style="width:100%;padding:8px">精神科（Liuzhou Nerves ${info.baseVersion || APP_BASE_VERSION} 本体）</button></div>
+    <div class="sec"><h4>预设其他科室</h4>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        ${presets.map((p) => `<button class="btn" data-dept="${p.id}" title="${String(p.desc || '').replace(/"/g, '&quot;')}">${p.name}</button>`).join('')}
+      </div></div>
+    <div class="sec"><h4>自定义科室</h4>
+      <div class="rx-foot" style="justify-content:flex-start">
+        <input id="dept-custom" class="input" style="flex:1;min-width:180px" maxlength="20" placeholder="例：皮肤科、眼科、耳鼻喉科…">
+        <button id="dept-custom-go" class="btn">生成并进入</button>
+      </div>
+      <p class="hint">自定义科室名最多 20 字；将按该科室生成基础配置。</p></div>
+    <div class="rx-foot"><span style="flex:1"></span>
+      <button id="dept-config" class="btn">去配置 API</button></div>`);
+  const msg = c.querySelector('#dept-msg');
+  const selectDept = async (body, label, wait) => {
+    const hasProgress = (S.queue || []).some((x) => !x.done) || ((S.stats && S.stats.rx) || []).length > 0
+      || Number(S.day) > 1 || (S.patients || []).length > 0;
+    const isPsych = body.id === 'psychiatry';
+    if (!isPsych && hasProgress) {
+      const ok = await uiConfirm('重新开档', '当前存档已有本体进度。进入非精神科将重新开档并清空现有进度（API 配置保留），是否继续？');
+      if (!ok) return;
+      body.reset = true;
+    }
+    const ld = showLoading('进入科室', wait ? `正在生成「${label}」的基础用药、处置与检查，请耐心等待……` : '正在准备科室……');
+    try {
+      const res = await api('/department/select', body);
+      S = res.state;
+      if (res.config) CFG = res.config;
+      ld.close();
+      closeDialog(c.closest('.dialog'));
+      render();
+      if (!(S.queue || []).length) { try { const n = await api('/newday'); S = n.state; } catch (e) { toast(e.message, true); } }
+      render();
+      toast(res.generated ? `已进入${label}：生成 ${res.generated.drugs} 种药、${res.generated.services} 项处置` : `已进入${label}（对应 Liuzhou Nerves ${APP_BASE_VERSION}）`);
+      if (CFG && CFG.locked) showUnlockDialog();
+      else if (CFG && CFG.plainKey) showSetMasterDialog();
+      else if (!CFG || !CFG.hasKey) showWelcome();
+    } catch (e) {
+      ld.close();
+      if (/需要.*API|LLM|AI|API Key|测试密钥/.test(e.message || '')) msg.innerHTML = '该科室需要 LLM 生成基础配置：<b>' + e.message + '</b><br>请点右下角「去配置 API」，配置完成后刷新页面（F5）再选择该科室；也可以先选择精神科。';
+      else msg.textContent = '失败：' + e.message;
+    }
+  };
+  c.querySelectorAll('[data-dept]').forEach((btn) => {
+    btn.onclick = () => {
+      const id = btn.dataset.dept;
+      const isPsych = id === 'psychiatry';
+      selectDept(isPsych ? { id: 'psychiatry' } : { id }, isPsych ? '精神科' : (btn.textContent || '该科室'), !isPsych);
+    };
+  });
+  c.querySelector('#dept-custom-go').onclick = () => {
+    const name = (c.querySelector('#dept-custom').value || '').trim();
+    if (!name) { msg.textContent = '请填写自定义科室名'; return; }
+    selectDept({ name }, name, true);
+  };
+  c.querySelector('#dept-config').onclick = () => {
+    closeDialog(c.closest('.dialog'));
+    if (CFG && CFG.locked) showUnlockDialog();
+    else if (CFG && CFG.plainKey) showSetMasterDialog();
+    else showWelcome();
+  };
 }
 function showUnlockDialog() {
   const c = openDialog('解锁 API Key', `
@@ -1777,8 +1858,8 @@ function showUnlockDialog() {
     if (!password) return toast('请输入主密码', true);
     try {
       const r = await api('/unlock', { password });
-      CFG = r.config; closeWizardDialogs(); toast('已解锁');
-      render();
+      CFG = r.config; closeWizardDialogs(); toast('已解锁'); render();
+      if (S && !S.department) showDepartmentChooser();
     } catch (e) { toast(e.message, true); }
   };
 }
@@ -1989,9 +2070,9 @@ document.addEventListener('click', () => document.querySelectorAll('.drug-panel'
 $('#btn-buy-svc').onclick = buyService;
 function openChangelog() {
   const menu = $('#dev-menu'); if (menu) menu.classList.add('hidden');
-  fetch('CHANGELOG.md', { cache: 'no-store' }).then((r) => r.text()).then((text) => {
+  fetch('EXPANSION_CHANGELOG.md', { cache: 'no-store' }).then((r) => r.text()).then((text) => {
     const safe = text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-    const c = openDialog('更新日志', `<pre class="report" style="max-height:520px;font-family:inherit">${safe}</pre>
+    const c = openDialog('更新日志 · Expansion', `<div class="hint" style="margin-bottom:6px">独立更新日志 · 对应 Liuzhou Nerves 本体 ${APP_BASE_VERSION}</div><pre class="report" style="max-height:520px;font-family:inherit">${safe}</pre>
       <div class="rx-foot"><span style="flex:1"></span><button id="cl-close" class="btn primary">知道了</button></div>`);
     c.querySelector('#cl-close').onclick = closeDialog;
   }).catch((e) => toast('读取更新日志失败：' + e.message, true));
@@ -2052,14 +2133,18 @@ $('#m-reset').onclick = async () => {
   hideMenus();
   if (!(await uiConfirm('重新开档', '重新开档？\n进度、药房、量表会清空，API 配置保留。'))) return;
   const r = await api('/reset', {});
-  S = r.state; render(); showWelcome(); toast('已重新开档');
+  S = r.state; render();
+  if (!S.department) showDepartmentChooser(); else showWelcome();
+  toast('已重新开档');
 };
 $('#m-reset-all').onclick = async () => {
   hideMenus();
   if (!(await uiConfirm('完全重置', '完全重置？\n进度清空，并删除已保存的 API Key（需要重新填写）。'))) return;
   const r = await api('/reset', { full: true });
   CFG = { ...(CFG || {}), hasKey: false, locked: false, plainKey: false, keyEnc: null };
-  S = r.state; render(); showWelcome(); toast('已完全重置（含 API 配置）');
+  S = r.state; render();
+  if (!S.department) showDepartmentChooser(); else showWelcome();
+  toast('已完全重置（含 API 配置）');
 };
 $('#m-help-howto').onclick = () => {
   hideMenus();
@@ -2072,9 +2157,11 @@ $('#m-help-about').onclick = () => {
   hideMenus();
   const repo = 'https://github.com/tuberosum-jr/Liuzhou-Nerves';
   const releases = repo + '/releases';
-  const c = openDialog('关于', `<div class="sec"><div class="tx" style="line-height:1.9"><b>柳州模拟器 · Liuzhou Nerves</b><br>
+  const c = openDialog('关于', `<div class="sec"><div class="tx" style="line-height:1.9"><b>柳州模拟器 · Liuzhou Nerves Expansion</b><br>
     版本：${APP_VER || ''}${APP_NAME ? ' (' + APP_NAME + ')' : ''}<br>
-    一款精神科门诊处方与经营模拟游戏；内容均为虚构，不构成任何医疗建议。<br>背景图片来源于网络，版权归原作者及权利方所有；如涉侵权请联系删除，我们深表歉意。<br>
+    对应本体：Liuzhou Nerves ${APP_BASE_VERSION || 'V1.4.15b'}（选择精神科时内容与本体的该版本一致）<br>
+    这是独立实验分支：非精神科科室的基础用药/处置/检查由 LLM 生成，整体仍在早期阶段，欢迎反馈。<br>
+    一款精神科/多科室门诊处方与经营模拟游戏；内容均为虚构，不构成任何医疗建议。<br>背景图片来源于网络，版权归原作者及权利方所有；如涉侵权请联系删除，我们深表歉意。<br>
     GitHub 仓库：<a href="${repo}" target="_blank" rel="noopener">${repo}</a><br>
     发布页：<a href="${releases}" target="_blank" rel="noopener">${releases}</a></div></div>
     <div class="sec"><h4>检查更新</h4><div id="about-update" class="hint">点击「检查更新」获取 GitHub 最新 Release 版本。</div></div>

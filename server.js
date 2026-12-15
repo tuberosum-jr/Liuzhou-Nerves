@@ -8,6 +8,10 @@ const fs = require('fs');
 const path = require('path');
 const { round2, rnd, pick, versionCompare } = require('./lib/util');
 const { revisitProbabilities, rollRevisitOutcome, noshowReason } = require('./lib/revisit');
+const {
+  EDITION, VERSION, BASE_VERSION, RELEASE_TAG_PREFIX, PSYCHIATRY_ID,
+  listPresets, findPreset, psychiatryDepartment, normalizeDeptName, buildStarterPrompt,
+} = require('./lib/departments');
 
 const PORT = process.env.PORT || 7788;
 const DIR = __dirname;
@@ -41,8 +45,8 @@ const slotPath = (n) => path.join(SAVES_DIR, `slot${Math.max(1, Math.min(SLOT_CO
 const readSlot = (n) => { try { return JSON.parse(fs.readFileSync(slotPath(n), 'utf8')); } catch (e) { return null; } };
 const TESTKEY_FILE = path.join(DIR, 'testkey.txt');
 const CNY_PER_CYEN = 2.682;
-const APP_VERSION = 'V1.4.15b';
-const VER_NAME = 'Hydram Pump';
+const APP_VERSION = 'V0.0.0';
+const VER_NAME = 'Expansion';
 
 /* 测试密钥 v2：<前缀>#<base64url(密文)>.<base64url(HMAC-8)>
  * - 密钥流由「前缀 + 内部密文」派生：改前缀 → 解错 + HMAC 校验失败
@@ -553,7 +557,7 @@ const BASIC_SERVICES = [
 ];
 function freshState() {
   const st = { day: 1, cash: 150, rep: 50, totalRx: 0, ratingSum: 0, ratingN: 0,
-    generated: false,
+    generated: false, department: null,
     // 蓝天立：新游戏固定第 3 天出现一次；以后更新不自动重推（除非另行说明）
     flags: { lantianliRepushV1415: true, lantianliSpawned: false, lantianliDone: false, lantianliNextDay: 3 },
     bootId: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
@@ -735,6 +739,66 @@ if (!Array.isArray(st.scales) || !st.scales.length) {
 }
 migrateState(state);
 
+/* Expansion：当前科室状态辅助（纯读取，不修改存档） */
+const isPsychDept = (st) => !st || !st.department || st.department.id === PSYCHIATRY_ID;
+const deptNameOf = (st) => (st && st.department && st.department.name) || '精神科';
+function buildGeneratedDepartmentState(st, { preset, name, json }) {
+  const drugs = [];
+  const seen = new Set();
+  (Array.isArray(json && json.drugs) ? json.drugs : []).slice(0, 18).forEach((rec, i) => {
+    if (!rec || !rec.name) return;
+    const nm = String(rec.name).replace(/[\r\n]/g, ' ').trim().slice(0, 30);
+    if (!nm || seen.has(nm)) return;
+    seen.add(nm);
+    const cny = Math.max(1, Math.round(Number(rec.cny) || 80));
+    const label = String(rec.spec || '盒 常用规格').replace(/[\r\n]/g, ' ').trim().slice(0, 40);
+    const price = round2(cny / CNY_PER_CYEN);
+    const cost = round2(price * 0.6);
+    const id = 'gen_' + Date.now().toString(36) + '_' + i;
+    const tier = ['一线', '二线', '其他'].includes(rec.tier) ? rec.tier : '二线';
+    const stock = 6;
+    drugs.push({ id, name: nm, spec: label, cny, tier, ctrl: '非管制', cls: 'general',
+      note: String(rec.note || '科室基础用药').replace(/[\r\n]/g, ' ').slice(0, 80),
+      price, cost, stock, specs: [{ sid: id + '_s0', label, cny, price, cost, stock }] });
+  });
+  if (!drugs.length) return null;
+  const svcs = [];
+  (Array.isArray(json && json.services) ? json.services : []).slice(0, 10).forEach((rec, i) => {
+    if (!rec || !rec.name) return;
+    svcs.push({ id: 'gensvc_' + Date.now().toString(36) + '_' + i,
+      name: String(rec.name).replace(/[\r\n]/g, ' ').slice(0, 30),
+      cn: String(rec.cn || rec.name).replace(/[\r\n]/g, ' ').slice(0, 30),
+      desc: String(rec.desc || '').replace(/[\r\n]/g, ' ').slice(0, 50),
+      price: Math.max(1, Math.min(200, Math.round(Number(rec.priceCyen) || 15))),
+      insClass: ['甲', '乙', '丙'].includes(rec.insClass) ? rec.insClass : '丙',
+      owned: true, custom: true });
+  });
+  const tests = [];
+  (Array.isArray(json && json.tests) ? json.tests : []).slice(0, 6).forEach((rec, i) => {
+    if (!rec || !rec.name) return;
+    tests.push({ id: 'gentest_' + Date.now().toString(36) + '_' + i,
+      name: String(rec.name).replace(/[\r\n]/g, ' ').slice(0, 30),
+      cn: String(rec.cn || rec.name).replace(/[\r\n]/g, ' ').slice(0, 30),
+      desc: String(rec.desc || '').replace(/[\r\n]/g, ' ').slice(0, 50),
+      price: Math.max(5, Math.min(500, Math.round(Number(rec.priceCyen) || 30))),
+      insClass: ['甲', '乙', '丙'].includes(rec.insClass) ? rec.insClass : '乙',
+      owned: true, custom: true });
+  });
+  st.drugs = drugs;
+  st.services = svcs.length ? svcs : [{ id: 'gensvc_edu', name: '健康宣教', cn: '健康宣教', desc: '疾病与用药教育', price: 5, insClass: '甲', owned: true, custom: true }];
+  st.tests = tests.length ? tests : (st.tests || []);
+  st.scales = [];
+  st.department = {
+    id: preset ? preset.id : 'custom', name, source: preset ? 'preset' : 'custom', base: 'generated',
+    description: (preset && preset.desc) || '自定义科室', starterGenerated: true, llmUsed: true, generatedAt: Date.now(),
+  };
+  st.flags = st.flags || {};
+  st.flags.lantianliSpawned = true;   // 非精神科不触发精神科彩蛋
+  st.log = st.log || [];
+  st.log.unshift({ day: st.day, text: `进入科室：${name}（AI 生成基础用药 ${drugs.length} 种、处置 ${st.services.length} 项、检查 ${tests.length} 项）` });
+  return { drugs: drugs.length, services: st.services.length, tests: tests.length };
+}
+
 /* ------------------------------------------------------------- 患者生成 */
 let pid = 0;
 syncPidFromState(state);
@@ -904,14 +968,17 @@ function deriveFL(dx) {
 
 /* 让 LLM 生成病例；无 API 或失败时返回 null */
 async function llmPatients(n, rep, day) {
+  const isPsych = isPsychDept(state);
+  const dName = deptNameOf(state);
   const hp = hardProb(rep);
-  const local = Math.random() < 0.45;
-  const localHint = local
+  const local = isPsych && Math.random() < 0.45;
+  const localHint = (local
     ? '本地背景要求：本批中至少 1–2 位患者的处境与广西柳州相关——可涉及轻轨 1 号线停工后长期围挡占道、断头路与无人管理的工地（积水、蚊虫、无路灯）、沿线拆迁安置多年未落地、项目停工待岗、柳江沿岸生活、螺蛳粉店夜班等；自然地写进主诉与现病史，不要堆砌地名。' +
       '注意事实一致性：轻轨工程已经停工，因此不存在持续施工噪音；与工地相关的困扰应写成长期围挡、绕路、环境失管、安置无期等。'
-    : '背景可为中国城市普通生活场景，不必刻意地域化。';
+    : '背景可为中国城市普通生活场景，不必刻意地域化；人物背景贴近广西/柳州当地生活即可。') +
+    (isPsych ? '' : `\n注意：本科室为「${dName}」，患者的主诉、现病史、诊断与风险必须属于该科室常见病；不要默认生成精神科病例（除非是本科室共病/会诊），dx 使用该科室的西医诊断名。`);
   const content = await llm([
-    { role: 'system', content: `你是精神科门诊的病例作者。生成 ${n} 个中国门诊初诊患者，用于临床用药训练。` +
+    { role: 'system', content: `${isPsych ? '你是精神科门诊的病例作者。' : `你是${dName}门诊的病例作者。`}生成 ${n} 个中国门诊初诊患者，用于临床用药训练。` +
       `难度：约 ${Math.round(hp * 100)}% 为复杂病例（共病、难治、特殊人群、药物相互作用、器质性因素等）。` +
       localHint +
       '多样化要求：同一批患者之间必须在年龄、性别、职业、家庭结构、社会处境上明显不同；不要出现多例雷同背景（例如全是"轻轨围挡噪音导致失眠"或全是"夜班抑郁"），同一批里涉及轻轨/围挡/拆迁/螺蛳粉店等柳州元素的病例最多 1 位，其余用普通城市生活场景；症状组合与共病也尽量不同。\n' +
@@ -950,7 +1017,7 @@ async function llmPatients(n, rep, day) {
       exam: p.exam || '血压 120/80、心率 80', scale: '', scaleHint: p.scale || '',
       scales: [], tests: [], qa: [],
       labs: stripScaleScores(p.labs || ''), risk: stripScaleScores(p.risk || '无特殊'),
-      dx: cleanDx, cx, fl: deriveFL(cleanDx),
+      dx: cleanDx, cx, fl: isPsych ? deriveFL(cleanDx) : ((state.drugs || []).map((d) => d.id)),
       econ: { ins: p.econ?.ins || '职工医保', inc, self: p.econ?.self || '中',
         selfPay: { 低: 0.05, 中低: 0.1, 中: 0.18, 中高: 0.3, 高: 0.45 }[p.econ?.self] || 0.18 },
       done: false, eval: null, src: 'ai',
@@ -1479,10 +1546,11 @@ function localTestResult(t, pt) {
     default: return `${t.name}：未见明显异常。`;
   }
 }
-function safetyChecks(list, text) {
+function safetyChecks(list, text, deptName) {
   const warnings = [];
   let dosePenalty = 0, danger = false;
-  const allowed = allowedCls(text);
+  const isPsych = !deptName || deptName === '精神科';
+  const allowed = isPsych ? allowedCls(text) : null;
   const indHints = [];   // 仅作 LLM 判断线索：不直接判"适应症不符"
   list.forEach((x) => {
     const m = String(x.dose || '').match(/(\d+(?:\.\d+)?)\s*(mg|g|μg|ug)/i);
@@ -1497,11 +1565,11 @@ function safetyChecks(list, text) {
         else if (ddd > max) { warnings.push(x.d.name + ' 日剂量约 ' + ddd + 'mg，超过常用上限 ' + max + 'mg'); dosePenalty = Math.max(dosePenalty, 1.5); }
       }
     }
-    if (BAD_KW.some((k) => x.d.name.includes(k))) {
+    if (isPsych && BAD_KW.some((k) => x.d.name.includes(k))) {
       danger = true; warnings.push(x.d.name + ' 不属于精神科门诊用药，存在严重安全风险');
     }
-    // 能否报"适应症不符"交给 LLM 结合病例判断；规则只提供线索
-    if (allowed && !allowed.has(x.d.cls)) indHints.push(`${x.d.name}（类目：${x.d.cls || '未分类'}，备注：${String(x.d.note || '').slice(0, 40)}）`);
+    // 能否报"适应症不符"交给 LLM 结合病例判断；规则只提供线索（精神科特有规则仅用于精神科）
+    if (isPsych && allowed && !allowed.has(x.d.cls)) indHints.push(`${x.d.name}（类目：${x.d.cls || '未分类'}，备注：${String(x.d.note || '').slice(0, 40)}）`);
   });
   return { warnings, dosePenalty, danger, indHints };
 }
@@ -1516,7 +1584,7 @@ function ruleEval(st, p, list, cbt) {
   const clsCount = {};
   list.forEach((x) => { clsCount[x.d.cls] = (clsCount[x.d.cls] || 0) + 1; });
   const dupes = Object.values(clsCount).reduce((a, n) => a + Math.max(0, n - 1), 0);
-  const sc = safetyChecks(list, caseTextOf(p));
+  const sc = safetyChecks(list, caseTextOf(p), deptNameOf(st));
 
   let eff = 3.2 + (anyFirst ? 1.1 : 0.2) + (p.cx >= 6 ? 0.1 : 0) + rnd(-0.25, 0.25) + Math.min(0.3, (list.length - 1) * 0.15);
   eff = eff - sc.dosePenalty * 0.7 - (sc.danger ? 1.5 : 0);
@@ -1549,7 +1617,7 @@ async function evaluatePrescription(st, p, list, cbt, notes) {
       quote: memeItem.d.loreQuote || '「医生，我感觉……从来没有这么正常过。」',
     };
   }
-  const sc = safetyChecks(list, caseTextOf(p));
+  const sc = safetyChecks(list, caseTextOf(p), deptNameOf(st));
   // 彩蛋·天价神药：批复文件只对"轻轨执念"病例有效
   const docItem = list.find((x) => x.d.cls === 'doc');
   if (docItem) {
@@ -1600,8 +1668,8 @@ async function evaluatePrescription(st, p, list, cbt, notes) {
     'warnings 的每条都要在 weights 里给出严重度权重（0.5–9，步进 0.5）：建议性提示 0.5–1.5；真实不良事件按严重程度给 2–9（禁忌/严重安全风险/非精神科用药给 9，超量 2 倍给 7，超常用上限 5，适应症不符 3，相互作用 4，可自行判断调整）。\n' +
     '只输出 JSON：{"eff":数字,"eco":数字,"appr":数字,"warnings":["..."],"weights":[数字],"rationale":"80-150字，引用指南/说明书要点，不下绝对结论","guideline":"一句指南或说明书原文摘录（可空）","quote":"患者一句原话（可空）"}';
   const content = await llm([
-    { role: 'system', content: '你是严格的精神科药学评审专家，按维度评分，只输出 JSON。' },
-    { role: 'user', content: prompt },
+    { role: 'system', content: isPsychDept(st) ? '你是严格的精神科药学评审专家，按维度评分，只输出 JSON。' : `你是严格的${deptNameOf(st)}药学评审专家，按维度评分，只输出 JSON。` },
+    { role: 'user', content: isPsychDept(st) ? prompt : prompt.replaceAll('精神科', deptNameOf(st)) },
   ], { temp: 0.3 });
   const j = parseJSON(content);
   let ev;
@@ -1677,11 +1745,56 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
 
   // ---- API
+  if (p === '/api/departments') return send(res, 200, {
+    edition: EDITION, version: APP_VERSION, baseVersion: BASE_VERSION,
+    presets: listPresets(), current: state.department || null,
+  });
+  if (p === '/api/department/select') {
+    if (state.department) return send(res, 400, { error: '本局已选择科室；如需更换科室，请使用「文件 → 重新开档」重新开始' });
+    const b = await body(req);
+    const preset = b.id ? findPreset(String(b.id)) : null;
+    const customName = normalizeDeptName(b.name || b.customName || '');
+    if (!preset && !customName) return send(res, 400, { error: '请选择一个预设科室，或填写自定义科室名' });
+    if (!preset && customName) {
+      // 自定义科室不允许与预设重名
+      if (listPresets().some((x) => x.name === customName)) return send(res, 400, { error: '该名称是预设科室，请直接选择预设' });
+    }
+    const name = preset ? preset.name : customName;
+    const isPsych = !!preset && preset.id === PSYCHIATRY_ID;
+    const hasProgress = (state.queue || []).some((x) => !x.done) || ((state.stats && state.stats.rx) || []).length > 0
+      || Number(state.day) > 1 || (state.patients || []).length > 0;
+    if (!isPsych && hasProgress) {
+      if (!b.reset) return send(res, 409, {
+        error: '当前存档已有本体进度。进入非精神科将重新开档并清空现有进度；请确认后重试。',
+        needReset: true,
+      });
+      // 重新开档后进入新科室（API 配置保留，存档进度清空）
+      Object.keys(state).forEach((k) => delete state[k]);
+      Object.assign(state, freshState());
+      migrateState(state);
+    }
+    if (isPsych) {
+      state.department = psychiatryDepartment();
+      save();
+      return send(res, 200, { state, generated: null });
+    }
+    if (!config.apiKey) return send(res, 400, { error: `科室「${name}」的基础用药/处置/检查需由 LLM 生成：请先配置 API Key（或测试密钥）后再选择`, needKey: true });
+    let generated = null;
+    let json = null;
+    try {
+      const content = await llm(buildStarterPrompt(name), { temp: 0.5 });
+      json = parseJSON(content);
+    } catch (e) { json = null; }
+    generated = buildGeneratedDepartmentState(state, { preset, name, json });
+    if (!generated) return send(res, 502, { error: 'AI 未能生成该科室的基础配置，请稍后重试，或先选择精神科' });
+    save();
+    return send(res, 200, { state, generated });
+  }
   if (p === '/api/state') return send(res, 200, {
     state,
     config: cfgInfo(),
     cny: CNY_PER_CYEN,
-    ver: APP_VERSION, verName: VER_NAME,
+    ver: APP_VERSION, verName: VER_NAME, edition: EDITION, baseVersion: BASE_VERSION,
     testkey: { configured: !!testKey, masked: testKey ? testKey.slice(0, 4) + '…' + testKey.slice(-4) : null },
   });
   if (p === '/api/unlock') {
@@ -1846,15 +1959,19 @@ const server = http.createServer(async (req, res) => {
 
   if (p === '/api/newday') {
     if (state.revoked) return send(res, 409, { error: '鱼峰区卫健委已吊销您的执业执照，游戏结束。请到「文件 → 重新开档」重新开始。', revoked: true });
+    if (!state.department) return send(res, 400, { error: '请先选择科室，再开始接诊', needDepartment: true });
+    if (!isPsychDept(state) && !config.apiKey) return send(res, 400, { error: `科室「${deptNameOf(state)}」尚未配置 LLM API：非精神科病例需由 AI 生成，请先配置 API Key`, needKey: true });
     if (state.queue.some((x) => !x.done)) return send(res, 400, { error: '还有患者没处理完' });
     const n = slots(state.rep);
+    const nextDay = state.generated ? state.day + 1 : state.day;
+    let made = null;
+    if (config.apiKey) made = await llmPatients(n, state.rep, nextDay);
+    if (!isPsychDept(state) && !made) return send(res, 502, { error: '该科室的 AI 病例生成失败，请稍后重试' });
     if (!state.generated) state.generated = true;   // 第一天：不推进日期
     else state.day += 1;
     // 归档已处理患者，供跨天申诉/回看
     state.patients = (state.patients || []).concat(state.queue.filter((x) => x.done));
     if (state.patients.length > 300) state.patients = state.patients.slice(-300);
-    let made = null;
-    if (config.apiKey) made = await llmPatients(n, state.rep, state.day);
     state.queue = made || (() => {
       const used = [];
       return Array.from({ length: n }, () => {
@@ -1863,15 +1980,15 @@ const server = http.createServer(async (req, res) => {
         return p;
       });
     })();
-    // 彩蛋病例：无论是否走 LLM，都有概率插入一位柳州本地病例
-    if (state.queue.length && Math.random() < 0.5) {
+    // 彩蛋病例：无论是否走 LLM，都有概率插入一位柳州本地病例（仅精神科）
+    if (isPsychDept(state) && state.queue.length && Math.random() < 0.5) {
       const idx = Math.floor(Math.random() * state.queue.length);
       state.queue[idx] = makePatient(state.day, 1, true);
     }
-    // 特殊彩蛋：蓝天立——因轻轨审批久拖不决而忧心忡忡（每个存档仅出现一次）
+    // 特殊彩蛋：蓝天立——因轻轨审批久拖不决而忧心忡忡（每个存档仅出现一次；仅精神科）
     state.flags = state.flags || {};
     const liuSpawnDay = Number(state.flags.lantianliNextDay) || 3;
-    if (!state.flags.lantianliSpawned && state.day >= liuSpawnDay) {
+    if (isPsychDept(state) && !state.flags.lantianliSpawned && state.day >= liuSpawnDay) {
       state.flags.lantianliSpawned = true;
       if (state.queue.length) state.queue[0] = makeLantianli(state.day);
       else state.queue.push(makeLantianli(state.day));
@@ -2123,21 +2240,27 @@ const server = http.createServer(async (req, res) => {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 12000);
     try {
-      const r = await fetch('https://api.github.com/repos/tuberosum-jr/Liuzhou-Nerves/releases/latest', {
-        headers: { 'User-Agent': 'LiuzhouNerves', Accept: 'application/vnd.github+json' },
+      // Expansion 使用独立发行线（tag 前缀 expansion-v），不把本体最新版当作更新
+      const r = await fetch('https://api.github.com/repos/tuberosum-jr/Liuzhou-Nerves/releases?per_page=30', {
+        headers: { 'User-Agent': 'LiuzhouNerves-Expansion', Accept: 'application/vnd.github+json' },
         signal: ctl.signal,
       });
       const text = await r.text();
       clearTimeout(timer);
       if (!r.ok) return send(res, 200, { ok: false, status: r.status, error: 'GitHub 返回 HTTP ' + r.status });
-      const j = JSON.parse(text);
-      const latest = String(j.tag_name || j.name || '').replace(/^v/i, '');
+      const list = JSON.parse(text);
+      const rel = Array.isArray(list) ? list.find((x) => String(x.tag_name || '').toLowerCase().startsWith(RELEASE_TAG_PREFIX)) : null;
       const current = String(APP_VERSION).replace(/^v/i, '');
+      if (!rel) return send(res, 200, {
+        ok: true, current, latest: null, hasUpdate: false, noExpansion: true,
+        html_url: 'https://github.com/tuberosum-jr/Liuzhou-Nerves/releases',
+      });
+      const latest = String(rel.tag_name || '').slice(RELEASE_TAG_PREFIX.length).replace(/^v/i, '');
       return send(res, 200, {
         ok: true, current, latest,
         hasUpdate: !!latest && versionCompare(latest, current) > 0,
-        html_url: j.html_url || 'https://github.com/tuberosum-jr/Liuzhou-Nerves/releases',
-        published_at: j.published_at || '', name: j.name || latest,
+        html_url: rel.html_url || 'https://github.com/tuberosum-jr/Liuzhou-Nerves/releases',
+        published_at: rel.published_at || '', name: rel.name || latest,
       });
     } catch (e) {
       clearTimeout(timer);
