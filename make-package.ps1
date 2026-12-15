@@ -55,7 +55,7 @@ exit /b 1
 
 # 使用说明
 $readme = @'
-柳州模拟器 · Liuzhou Nerves Expansion（便携离线版 V0.0.1）
+柳州模拟器 · Liuzhou Nerves Expansion（便携离线版 V0.0.2）
 ================================================
 
 对应本体：Liuzhou Nerves V1.4.15b（Hydram Pump）

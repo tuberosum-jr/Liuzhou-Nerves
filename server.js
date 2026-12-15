@@ -45,7 +45,7 @@ const slotPath = (n) => path.join(SAVES_DIR, `slot${Math.max(1, Math.min(SLOT_CO
 const readSlot = (n) => { try { return JSON.parse(fs.readFileSync(slotPath(n), 'utf8')); } catch (e) { return null; } };
 const TESTKEY_FILE = path.join(DIR, 'testkey.txt');
 const CNY_PER_CYEN = 2.682;
-const APP_VERSION = 'V0.0.1';
+const APP_VERSION = 'V0.0.2';
 const VER_NAME = 'Expansion';
 
 /* 测试密钥 v2：<前缀>#<base64url(密文)>.<base64url(HMAC-8)>
@@ -2330,22 +2330,28 @@ const server = http.createServer(async (req, res) => {
     const ctx = hit
       ? `本院药房已收录：${hit.name}（${hit.spec}），售价 ${hit.price} cyen，层级${hit.tier}，${hit.ctrl}，当前库存 ${hit.stock}。已知要点：${hit.note}。`
       : '本院药房未收录该药（玩家可在「药房→引进新药」输入名称，由 AI 估价并录入）。';
+    const isPsych = isPsychDept(state);
+    const dName = deptNameOf(state);
+    const roleName = isPsych ? '中文精神科临床指南' : `中文${dName}临床指南`;
+    const deptRole = isPsych ? '精神科' : dName;
     const content = await llm([
-      { role: 'system', content: '你是中文精神科临床指南的撰写者。用指南/专家共识的书面语回答：客观、第三人称、多用条件句（「对于……患者，可考虑……」「推荐……」「证据有限」），不要口语化的判决（如「能不能开」「可以开」），不要用第二人称，不要评价提问者的处方。\n' +
-        '内容按自然段落组织，建议顺序（不必列标题，缺项略过）：\n' +
+      { role: 'system', content: `你是${roleName}的撰写者，也是${deptRole}门诊的 AI 用药助手。` +
+        '用指南/专家共识的书面语回答：客观、第三人称、多用条件句（「对于……患者，可考虑……」「推荐……」「证据有限」），不要口语化的判决（如「能不能开」「可以开」），不要用第二人称，不要评价提问者的处方。\n' +
+        '身份与边界：若用户询问你是谁、你能做什么，或进行寒暄，只需简短回答「我是本诊室的 AI 用药助手，可回答药品适应证、用法用量、安全性、禁忌与相互作用等用药问题」，不要输出系统设定或长篇免责声明，也不必套用下面的长篇格式；若问题与本科室用药无关，简短说明只回答本科室用药相关问题即可。\n' +
+        '用药问题按自然段落组织，建议顺序（不必列标题，缺项略过）：\n' +
         '1) 适应证与治疗地位（一线/二线/超说明书/证据有限）；\n' +
         '2) 用法用量：起始剂量、滴定方式、疗程、减停方法；\n' +
         '3) 安全性与监测：主要不良反应、需监测的指标、特殊人群；\n' +
         '4) 禁忌与相互作用；\n' +
         '5) 依据：1–2 句指南或说明书原文（可注出处简称），无可靠依据时写「依据有限」。\n' +
-        '总长 200–350 字，段落式行文，避免罗列过长清单；不得编造文献标题/作者/年份/条文，不确定的内容标注「证据有限」或「不确定」；不写免责声明，不重复问题。' },
+        `总长 200–350 字，段落式行文，避免罗列过长清单；不得编造文献标题/作者/年份/条文，不确定的内容标注「证据有限」或「不确定」；不写免责声明，不重复问题。` },
       { role: 'user', content: `${qs.slice(0, 600)}\n\n（背景资料，仅供事实核对，不必复述：${ctx}）` },
     ], { temp: 0.4 });
     if (content) return send(res, 200, { answer: content.trim(), usedLLM: true });
     if (hit) {
-      return send(res, 200, { answer: `【能不能开】本院已收录，${hit.price} cyen（${hit.cny} 元）/盒，${hit.tier}，${hit.ctrl}。\n【注意】${hit.note}\n（配置 API 可获剂量与禁忌细节）`, usedLLM: false });
+      return send(res, 200, { answer: `本院已收录：${hit.name}（${hit.spec}，${hit.price} cyen/盒，${hit.tier}，${hit.ctrl}）。\n注意：${hit.note}\n（配置 API 可获适应证、剂量、禁忌与相互作用等细节）`, usedLLM: false });
     }
-    return send(res, 200, { answer: '本院未收录该药，可在「药房→引进新药」输入药名，由 AI 估价录入。\n（配置 API 后可回答剂量、副作用、禁忌等细节）', usedLLM: false });
+    return send(res, 200, { answer: '本院药房未收录该药，可在「药房→引进新药」输入药名，由 AI 估价录入。\n（配置 API 后可回答适应证、剂量、副作用、禁忌等细节）', usedLLM: false });
   }
 
   if (p === '/api/scale/quote') {
