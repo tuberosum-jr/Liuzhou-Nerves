@@ -6,6 +6,8 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { round2, rnd, pick } = require('./lib/util');
+const { revisitProbabilities, rollRevisitOutcome, noshowReason } = require('./lib/revisit');
 
 const PORT = process.env.PORT || 7788;
 const DIR = __dirname;
@@ -39,8 +41,8 @@ const slotPath = (n) => path.join(SAVES_DIR, `slot${Math.max(1, Math.min(SLOT_CO
 const readSlot = (n) => { try { return JSON.parse(fs.readFileSync(slotPath(n), 'utf8')); } catch (e) { return null; } };
 const TESTKEY_FILE = path.join(DIR, 'testkey.txt');
 const CNY_PER_CYEN = 2.682;
-const APP_VERSION = 'V1.4.13d';
-const VER_NAME = 'Sodium-Potassium Pump';
+const APP_VERSION = 'V1.4.15';
+const VER_NAME = 'Hydram Pump';
 
 /* 测试密钥 v2：<前缀>#<base64url(密文)>.<base64url(HMAC-8)>
  * - 密钥流由「前缀 + 内部密文」派生：改前缀 → 解错 + HMAC 校验失败
@@ -166,7 +168,7 @@ const RAW = [
   ['railplan', '《国家发展改革委关于柳州市城市轨道交通第1期建设规划（2026-2030年）的批复》', '盒 1件', 15000000000, '特殊', '非管制', 'doc', '天价神药：对轻轨执念者可能有奇效；一般患者无效。价格按国家对轻轨城市一般公共预算收入要求（150 亿元）'],
 ];
 
-const round2 = (n) => Math.round(n * 100) / 100;
+// round2 等通用工具已移至 lib/util.js
 
 /* 同一药物的不同规格（标签 + 人民币零售价）；未列出的走 RAW 里的默认规格 */
 const SPECS = {
@@ -513,8 +515,7 @@ function makeLantianli(day) {
 /* ------------------------------------------------------------------ 工具 */
 const readJSON = (p, d) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return d; } };
 const writeJSON = (p, o) => fs.writeFileSync(p, JSON.stringify(o, null, 2), 'utf8');
-const rnd = (a, b) => a + Math.random() * (b - a);
-const pick = (a) => a[Math.floor(Math.random() * a.length)];
+// rnd / pick 已移至 lib/util.js
 
 /* ------------------------------------------------------------------ 状态 */
 /* 开局自带的量表（可再付费引进目录外的量表） */
@@ -553,6 +554,8 @@ const BASIC_SERVICES = [
 function freshState() {
   const st = { day: 1, cash: 150, rep: 50, totalRx: 0, ratingSum: 0, ratingN: 0,
     generated: false,
+    // 蓝天立：新游戏固定第 3 天出现一次；以后更新不自动重推（除非另行说明）
+    flags: { lantianliRepushV1415: true, lantianliSpawned: false, lantianliDone: false, lantianliNextDay: 3 },
     bootId: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
     drugs: DRUGS.map((d) => ({ ...d, stock: 0, specs: d.specs.map((s) => ({ ...s })) })), patients: [], followups: [], queue: [],
     scales: BASIC_SCALES.map((s) => ({ ...s, owned: true, custom: false })),
@@ -609,6 +612,17 @@ function cfgInfo() {
 }
 
 function migrateState(st) {
+/* V1.4.15：重新推送蓝天立（每个存档仅重置一次）；清掉旧的蓝天立待复诊避免重复 */
+if (!st.flags || typeof st.flags !== 'object') st.flags = {};
+if (!st.flags.lantianliRepushV1415) {
+  st.flags.lantianliRepushV1415 = true;
+  st.flags.lantianliSpawned = false;
+  st.flags.lantianliDone = false;
+  // 从更新当天算起第 3 天出现（新游戏第 1 天 → 第 3 天；存档第 D 天 → 第 D+2 天）
+  st.flags.lantianliNextDay = (Number(st.day) || 1) + 2;
+  st.followups = (st.followups || []).filter((f) => f.special !== 'lantianli');
+}
+if (Number(st.rep) <= 0 && !st.revoked) st.revoked = { day: st.day, at: Date.now() };
 /* 存档迁移：把旧存档的静态字段（分类/等级/规格）同步到最新代码 */
 (st.drugs || []).forEach((d) => {
   const src = D(d.id);
@@ -809,15 +823,9 @@ function makePatient(day, hardRate, onlyEgg, usedDx) {
 }
 
 /* 复诊患者：到期复诊者进入当日门诊，并随机发生复诊事件 */
-function makeRevisitPatient(f, day) {
+function makeRevisitPatient(f, day, outcome) {
   const snap = f.snapshot || {};
-  const ev = (() => {
-    const r = Math.random();
-    if (r < 0.40) return 'improved';
-    if (r < 0.65) return 'side';
-    if (r < 0.85) return 'ineff';
-    return 'noshow';
-  })();
+  const ev = outcome || rollRevisitOutcome(revisitProbabilities(f));
   const sideText = pick(['头晕、恶心', '白天嗜睡、反应变慢', '手抖、坐立不安', '口干、便秘', '皮疹', '心慌']);
   const base = {
     pid: newPid(),
@@ -1125,6 +1133,12 @@ function verdictOf(severity) {
   if (severity >= 0.75) { verdict = '从重处罚并通报'; fine = Math.round(severity * 220); repLoss = Math.round(4 + severity * 6); }
   return { verdict, fine, repLoss };
 }
+/* 声望归零：鱼峰区卫健委吊销执业执照，游戏结束（后续新一天/开方会被服务端拦截） */
+function markRevoked(st) {
+  if (st && Number(st.rep) <= 0 && !st.revoked) {
+    st.revoked = { day: st.day, at: Date.now() };
+  }
+}
 /* 生成一份仿真红头文书（结构化，前端渲染红头格式） */
 async function auditDoc(st, r) {
   const pct = (v) => (v * 100).toFixed(1) + '%';
@@ -1362,6 +1376,7 @@ async function runAudit(st) {
   const capped = Math.max(0, Math.min(fine, Math.round(Math.max(0, st.cash))));
   st.cash = round2(Math.max(0, st.cash - capped));
   st.rep = Math.max(0, st.rep - repLoss);
+  markRevoked(st);
   st.audit.seq = (Number(st.audit.seq) || 0) + 1;   // 持久化唯一序号
   const newId = st.audit.seq;
   const report = {
@@ -1829,6 +1844,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (p === '/api/newday') {
+    if (state.revoked) return send(res, 409, { error: '鱼峰区卫健委已吊销您的执业执照，游戏结束。请到「文件 → 重新开档」重新开始。', revoked: true });
     if (state.queue.some((x) => !x.done)) return send(res, 400, { error: '还有患者没处理完' });
     const n = slots(state.rep);
     if (!state.generated) state.generated = true;   // 第一天：不推进日期
@@ -1853,7 +1869,8 @@ const server = http.createServer(async (req, res) => {
     }
     // 特殊彩蛋：蓝天立——因轻轨审批久拖不决而忧心忡忡（每个存档仅出现一次）
     state.flags = state.flags || {};
-    if (!state.flags.lantianliSpawned && state.day >= 3) {
+    const liuSpawnDay = Number(state.flags.lantianliNextDay) || 3;
+    if (!state.flags.lantianliSpawned && state.day >= liuSpawnDay) {
       state.flags.lantianliSpawned = true;
       if (state.queue.length) state.queue[0] = makeLantianli(state.day);
       else state.queue.push(makeLantianli(state.day));
@@ -1864,6 +1881,7 @@ const server = http.createServer(async (req, res) => {
     const overdueFollow = allFollow.filter((f) => Number(f.day) < state.day);
     state.followups = allFollow.filter((f) => Number(f.day) > state.day);
     let noShow = 0;
+    const noShows = [];
     dueFollow.forEach((f) => {
       // 特殊彩蛋：蓝天立不会来复诊——据传被纪委带走
       if (f.special === 'lantianli') {
@@ -1874,9 +1892,17 @@ const server = http.createServer(async (req, res) => {
         state.flags = state.flags || {};
         state.flags.lantianliDone = true;
         noShow += 1;
+        noShows.push({ pid: f.pid, name: f.name, dx: f.dx, reason: '未复诊：据传因严重违纪违法被纪委带走', special: true, urgent: false });
         return;
       }
-      const rp = makeRevisitPatient(f, state.day);
+      const probs = revisitProbabilities(f);
+      const outcome = rollRevisitOutcome(probs);
+      if (outcome === 'noshow') {
+        noShow += 1;
+        noShows.push({ pid: f.pid, name: f.name, dx: f.dx, reason: noshowReason(f, probs), urgent: !!(probs.suicide > 0 && !probs.adequate), suicide: probs.suicide > 0 });
+        return;
+      }
+      const rp = makeRevisitPatient(f, state.day, outcome);
       if (rp) state.queue.push(rp); else noShow += 1;
     });
     if (dueFollow.length) {
@@ -1896,10 +1922,11 @@ const server = http.createServer(async (req, res) => {
     let audit = null;
     if (state.audit && state.day >= (state.audit.nextDay || 0)) audit = await runAudit(state);
     save();
-    return send(res, 200, { state, slots: n, src: made ? 'ai' : 'local', audit });
+    return send(res, 200, { state, slots: n, src: made ? 'ai' : 'local', audit, noShows });
   }
 
   if (p === '/api/prescribe') {
+    if (state.revoked) return send(res, 409, { error: '鱼峰区卫健委已吊销您的执业执照，游戏结束。请到「文件 → 重新开档」重新开始。', revoked: true });
     // 离线模式：处方点评与患者评价依赖 API，不再用预设文案兜底
     if (!config.apiKey) return send(res, 400, { error: '当前为离线模式：处方点评与患者评价需要 AI，已不再提供预设评价。请先配置 API Key（或测试密钥）后再开方。', needKey: true });
     const { pid: id, items, drugs, cbt: cbtIn = false, services: svcIn = [], note = '', subjective = '', pharmNote = '', patientNote = '' } = await body(req);
@@ -2001,6 +2028,7 @@ const server = http.createServer(async (req, res) => {
     } else {
       state.rep += ev.overall >= 4.5 ? 2 : ev.overall >= 4 ? 1 : ev.overall < 3 ? -1 : 0;
     }
+    markRevoked(state);
     state.totalRx += 1;
     state.ratingSum += ev.overall; state.ratingN += 1;
     state.stats.earn += ev.fee;
@@ -2041,11 +2069,20 @@ const server = http.createServer(async (req, res) => {
       ev: { eff: ev.eff, eco: ev.eco, appr: ev.appr, overall: ev.overall, names: ev.names, dupes: ev.dupes, warnings: ev.warnings, adverse: aeList, suggestions: sugList },
       comment, quote,
     };
+    const firstLineHit = list.some((it) => (pt.fl || []).includes(it.d.id));
     if (weeks && !ev.meme) state.followups.push({
       pid: pt.pid, name: pt.name, dx: pt.dx, plan: ev.names.join('＋'), day: state.day + weeks * 7, note,
       special: pt.special || null,
       intervalWeeks: weeks,
       rxItems: list.map((it) => ({ drug: it.d.id, spec: it.s.sid, dose: it.dose, freq: it.freq, weeks: it.weeks, boxes: it.boxes })),
+      // 复诊结局概率用：保存当次处方评价摘要（不依赖全量 evaluation 再计算）
+      eval: {
+        eff: ev.eff, appr: ev.appr, overall: ev.overall,
+        danger: aeList.some((w) => /严重安全风险|不属于精神科/.test(w)),
+        adverseCount: aeList.length,
+        classes: list.map((it) => it.d.cls),
+        firstLine: firstLineHit,
+      },
       snapshot: {
         sex: pt.sex, age: pt.age, job: pt.job, econ: pt.econ, cc: pt.cc, hpi: pt.hpi,
         pmh: pt.pmh, exam: pt.exam, risk: pt.risk, cx: pt.cx, fl: (pt.fl || []).slice(),

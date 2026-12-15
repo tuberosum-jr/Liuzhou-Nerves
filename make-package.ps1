@@ -18,6 +18,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $out 'node') | Out-Null
 
 # 游戏文件（不含存档、配置、测试密钥）
 Copy-Item (Join-Path $root 'server.js') $out
+Copy-Item (Join-Path $root 'lib') $out -Recurse
 Copy-Item (Join-Path $root 'public') $out -Recurse
 # 只保留开源仿宋字体 Fandol Fang（附 COPYING/README）；Windows 系统字体 .ttf 不随包分发
 Get-ChildItem (Join-Path $out 'public\fonts') -Filter '*.ttf' -ErrorAction SilentlyContinue | Remove-Item -Force

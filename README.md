@@ -7,7 +7,7 @@
 - 语言：中文（简体）
 - 平台：Windows（`start.bat`）；任何装有 Node.js 18+ 的系统可手动运行
 - 依赖：零 npm 依赖（仅 Node.js 内置模块 + 浏览器）
-- 当前版本：**V1.4.13d（Sodium-Potassium Pump）**
+- 当前版本：**V1.4.15（Hydram Pump）**
 
 > ⚠️ 本游戏为虚构模拟内容，**不构成任何医疗建议**。游戏中的药物剂量、评分、稽查与处罚均为游戏机制，请勿据此用药或处理真实事务。
 
@@ -91,7 +91,8 @@ node make-testkey.js sk-xxxxx --prefix "DD2026-" --write  # 同时写入 testkey
 
 ```
 liuzhou-nerves/
-├─ server.js              # 后端（Node 内置 http/fs/crypto；状态、药品库、病例、评分、稽查全部逻辑）
+├─ server.js              # 后端入口（状态、药品库、病例、评分、稽查等路由与逻辑）
+├─ lib/                   # 解耦的纯函数模块（util: 通用工具；revisit: 复诊概率与爽约模型）
 ├─ start.bat / start.ps1  # Windows 启动脚本
 ├─ reset.bat              # 清理存档（调用 /api/reset 或删除存档文件）
 ├─ make-testkey.js/.bat   # 生成测试密钥

@@ -1195,8 +1195,10 @@ async function doPrescribe(p) {
     const srcDlg = document.querySelector('#rx-rows');
     if (srcDlg) closeDialog(srcDlg.closest('.dialog'));
     showSettled(fresh, `<div class="mh"><h3>${fresh.name} <span class="hint">${fresh.pid}</span></h3><div class="meta">结算完成 · 可点「查看」再次打开</div></div>`);
+    maybeShowRevoked();
   } catch (e) {
     ld.close();
+    if (/吊销|游戏结束/.test(e.message || '')) { maybeShowRevoked(true); return; }
     toast(e.message, true);
     if (/离线模式/.test(e.message)) { showOfflineBlock(e.message); return; }
     if (/库存不足/.test(e.message)) {
@@ -1323,10 +1325,64 @@ async function newDay() {
     ld.close();
     toast(`第 ${S.day} 天：${S.queue.length} 位患者${r.src === 'ai' ? '（AI 生成病例）' : ''}`);
     if (r.audit) showAudit(r.audit);
+    if (Array.isArray(r.noShows) && r.noShows.length) showNoShows(r.noShows);
+    maybeShowRevoked();
     // 离线模式：每天弹一次提醒（内含开始引导的全部身份选项）
     if (!CFG.hasKey) setTimeout(() => showWelcome({ offlineDay: S.day }), 400);
-  } catch (e) { ld.close(); toast(e.message, true); }
+  } catch (e) {
+    ld.close();
+    if (/吊销|游戏结束/.test(e.message || '')) maybeShowRevoked(true);
+    else toast(e.message, true);
+  }
   finally { if (btn) btn.disabled = false; }
+}
+
+/* 今日爽约提醒（应复诊当天未到的患者） */
+function showNoShows(list) {
+  const rows = list.map((x) => `<div style="padding:6px 0;border-bottom:1px solid #eee">
+    <b>${x.name || '患者'}</b>（${x.pid || ''}）${x.dx ? '· ' + x.dx : ''}
+    ${x.urgent ? '<span style="color:#c00">【高风险】</span>' : ''}
+    <div class="hint">${x.reason || '今日未到诊'}</div></div>`).join('');
+  const c = openDialog('今日爽约提醒', `<div class="sec"><p style="margin-top:0">今天有 <b>${list.length}</b> 位到期复诊患者没有来：</p>${rows}
+    <p class="hint">爽约原因与上次处方/患者风险有关；带「高风险」标记的患者建议尽快主动随访。</p></div>
+    <div class="rx-foot"><span style="flex:1"></span><button id="ns-ok" class="btn primary">知道了</button></div>`);
+  c.querySelector('#ns-ok').onclick = closeDialog;
+}
+
+/* 声望归零：鱼峰区卫健委吊销执照通知（游戏结束） */
+let revokedShownFor = null;
+function maybeShowRevoked(force) {
+  if (!force && !(S && S.revoked)) return;
+  const key = (S && S.revoked && S.revoked.day) || 'revoked';
+  if (!force && revokedShownFor === key) return;
+  revokedShownFor = key;
+  const day = (S && S.revoked && S.revoked.day) || (S && S.day) || 0;
+  const doc = {
+    org: '柳州市鱼峰区卫生健康委员会',
+    title: '关于吊销医疗机构执业许可证的通知',
+    no: `柳鱼卫医罚字〔${new Date().getFullYear()}〕第 ${String(day).padStart(3, '0')} 号`,
+    meta: ['受送达单位：广西壮族自治区精神卫生中心全科诊室', '法定代表人/负责人：玩家（门诊医生）'],
+    sections: [
+      { h: '一、吊销依据', p: [`经查，你单位在执业活动中多次因处方管理、医保基金使用及患者投诉等问题被责令整改，机构不良执业行为记分已累计达到吊销标准，声誉归零。上述行为违反了《医疗机构管理条例》《处方管理办法》等有关规定。`] },
+      { h: '二、处理决定', p: [`自第 ${day} 天起吊销你单位《医疗机构执业许可证》，责令立即停止执业活动，并收回相关证照。本通知送达之日起，游戏结束。`] },
+      { h: '三、权利告知', p: ['如不服本决定，可自收到本通知之日起六十日内依法申请行政复议，或六个月内向人民法院提起行政诉讼。'] },
+    ],
+    sign: ['检查人员：鱼峰区卫生健康委员会', `报告日期：第 ${day} 天`],
+    note: '（本文书为游戏内模拟内容，不具备任何法律效力。）',
+  };
+  const c = openDialog('吊销执业执照 · 游戏结束', `<div class="sec">${docHtml(doc)}</div>
+    <div class="rx-foot"><span style="flex:1"></span><button id="rev-reset" class="btn primary">重新开档</button><button id="rev-close" class="btn">关闭</button></div>`);
+  c.querySelector('#rev-close').onclick = closeDialog;
+  c.querySelector('#rev-reset').onclick = async () => {
+    try {
+      const r = await api('/reset', {});
+      S = r.state; if (r.config) CFG = r.config;
+      revokedShownFor = null;
+      closeDialog();
+      render();
+      toast('已重新开档，请重新开始');
+    } catch (e) { toast(e.message, true); }
+  };
 }
 
 function docHtml(d) {
@@ -1696,6 +1752,7 @@ async function boot() {
   setInterval(() => rotateBg(false), 9000);
   render(); status('就绪');
   refreshSaves();
+  setTimeout(() => maybeShowRevoked(), 500);
   // 启动流程：先解锁加密 Key → 明文 Key 提示设主密码 → 无 Key 显示向导
   if (CFG && CFG.locked) showUnlockDialog();
   else if (CFG && CFG.plainKey) showSetMasterDialog();
