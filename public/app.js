@@ -117,7 +117,7 @@ function status(msg) { $('#status-text').textContent = msg; }
 let zTop = 10, dialogZ = 1000;
 function bringFront(el) {
   // 弹窗独立使用更高的层级，避免被主窗口/菜单压住；toast 在 CSS 中置顶
-  if (el.classList && el.classList.contains('dialog')) el.style.zIndex = String(++dialogZ);
+  if (el.classList && (el.classList.contains('dialog') || el.classList.contains('window'))) el.style.zIndex = String(++dialogZ);
   else el.style.zIndex = String(++zTop);
 }
 function saveGeom(el, key) {
@@ -911,7 +911,7 @@ function openPatient(p) {
     const services = [...c.querySelectorAll('#svc-rows tr')].map((tr) => ({
       id: tr.querySelector('.svc-sel').value, times: Number(tr.querySelector('.svc-times').value) || 1,
     })).filter((x) => x.id);
-    if (!items.length) return toast('请先添加至少一种药品', true);
+    if (!items.length && !services.length) return toast('请至少添加一种药品或一项处置', true);
     try {
       const r = await api('/template/save', { name, items, services });
       S = r.state; render();
@@ -1227,11 +1227,11 @@ async function doPrescribe(p) {
     weeks: Number(tr.querySelector('.rx-weeks').value) || 0,
     boxes: Number(tr.dataset.boxes || 0),
   })).filter((x) => x.drug && x.boxes > 0);
-  if (!items.length) return toast('请至少选择一种药', true);
   const services = [...document.querySelectorAll('#svc-rows tr')].map((tr) => ({
     id: tr.querySelector('.svc-sel').value,
     times: Math.max(1, Number(tr.querySelector('.svc-times').value) || 1),
   }));
+  if (!items.length && !services.some((x) => x.id)) return toast('无药物处方需至少添加一项处置（如 CBT、心理教育）', true);
   const cbt = services.some((s) => s.id === 'cbt');
   const subjective = $('#rx-subj').value.trim();
   const pharmNote = $('#rx-pharm').value.trim();
@@ -1267,6 +1267,7 @@ async function doPrescribe(p) {
         closeDialog();
         const tab = document.querySelector('.tab[data-tab="pharmacy"]');
         if (tab) tab.click();
+        const mainWin = document.querySelector('.window'); if (mainWin) bringFront(mainWin);
         if (drugName) {
           const search = $('#drug-search'); if (search) search.value = drugName;
           const cf = $('#cat-filter'); if (cf) cf.value = '';
@@ -1447,7 +1448,7 @@ function maybeShowRevoked(force) {
       const r = await api('/reset', {});
       S = r.state; if (r.config) CFG = r.config;
       revokedShownFor = null;
-      closeDialog();
+      closeDialog(c.closest('.dialog'));
       render();
       toast('已重新开档，请重新开始');
     } catch (e) { toast(e.message, true); }

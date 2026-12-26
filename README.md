@@ -7,7 +7,7 @@
 - 语言：中文（简体）
 - 平台：Windows（`start.bat`）；任何装有 Node.js 18+ 的系统可手动运行
 - 依赖：零 npm 依赖（仅 Node.js 内置模块 + 浏览器）
-- 当前版本：**V1.4.15f（Hydram Pump）**
+- 当前版本：**V1.4.16-alpha-1227（Cryo Pump）**
 
 > ⚠️ 本游戏为虚构模拟内容，**不构成任何医疗建议**。游戏中的药物剂量、评分、稽查与处罚均为游戏机制，请勿据此用药或处理真实事务。
 
@@ -77,6 +77,17 @@ AI 功能通过 **OpenAI 兼容接口** 调用，默认地址 `https://api.deeps
 - 游戏不收集遥测；只有你配置 API 后，AI 请求才会发送到你自己填写的接口服务。
 - 请勿把 `config.json`、`save.json`、`testkey.txt`、`saves/` 提交到 Git（已在 `.gitignore` 中忽略）。
 
+## 在网站 / VPS 上运行（多访客）
+
+需要可运行 Node.js 18+ 的后端（`server.js` + `public/`），不能只用纯静态托管。`web-server.js` 提供多访客入口：每个浏览器会话通过 HttpOnly Cookie 识别，拥有独立存档、设置、主密码和**自己的 API Key**（不会读取站长本机的 config/save）。无账号系统：清空 Cookie 或换设备会失去原会话访问权。
+
+```bash
+PORT=8080 LN_WEB_DATA=/var/lib/liuzhou-nerves/sessions node web-server.js
+# 或 npm run web
+```
+
+详细部署（systemd、Nginx + HTTPS、备份、会话上限与安全注意）见 [docs/WEB_DEPLOY.md](docs/WEB_DEPLOY.md)。
+
 ## 管理测试密钥（可选）
 
 给受邀测试者使用。测试密钥是「本机混淆 + 完整性校验」，**不是机密性加密**：
@@ -106,6 +117,8 @@ liuzhou-nerves/
 ├─ reset.bat              # 清理存档（调用 /api/reset 或删除存档文件）
 ├─ make-testkey.js/.bat   # 生成测试密钥
 ├─ make-package.ps1       # 打包完整便携版（含 Node 运行时）
+├─ web-server.js          # 网站/VPS 多访客入口（每访客独立会话与 API Key）
+├─ docs/WEB_DEPLOY.md     # 网站部署说明（systemd / Nginx / HTTPS / 多访客限制）
 ├─ public/
 │  ├─ index.html          # 主界面（XP 风格）
 │  ├─ app.js              # 前端逻辑（窗口、处方、模板、菜单、向导）
