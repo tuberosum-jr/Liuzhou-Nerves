@@ -3,6 +3,24 @@
 > 独立于 Liuzhou Nerves 本体的更新日志。Expansion 使用独立的版本线（`expansion-v...`），发行不占本体 Release 的 Latest 标记，也不跟随本体的高速更新节奏。
 > 每组版本都会注明所映射/对应的 Liuzhou Nerves 本体版本；精神科模式直接沿用该本体版本的内容。
 
+## Expansion V0.0.7-alpha-1227（Rotary Tiller）· 2026-12-27 03:35
+
+**对应本体：Liuzhou Nerves V1.4.16-alpha-1227（Cryo Pump）**
+
+### 库存不足跳转药房：主窗口置顶
+- 与本体同步：跳转药房时把采购所在的主窗口置顶，避免患者处方窗口挡住采购；采购弹窗仍在新一层
+
+### 吊销通知「重新开档」自动关闭
+- 与本体同步：显式关闭被点击的吊销通知窗口，不再残留
+
+### 允许无药物处方
+- 与本体同步：可只开处置（CBT、心理教育等）而不开药；空处方（既无药也无处置）仍被拦截
+- 无药物时的日志、统计、复诊方案与患者反馈兼容处理同步实现
+
+### 网站 / VPS 多访客运行准备
+- 新增 `web-server.js`、`docs/WEB_DEPLOY.md`、`npm run web`：每访客独立会话存档与独立 API Key；不读取宿主存档/配置
+- 对应本体版本为 `V1.4.16-alpha-1227（Cryo Pump）`
+
 ## Expansion V0.0.6（Rotary Tiller）· 2026-12-16 00:50
 
 **对应本体：Liuzhou Nerves V1.4.15f（Hydram Pump）**

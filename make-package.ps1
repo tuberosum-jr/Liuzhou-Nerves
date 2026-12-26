@@ -19,6 +19,8 @@ New-Item -ItemType Directory -Force -Path (Join-Path $out 'node') | Out-Null
 # 游戏文件（不含存档、配置、测试密钥）
 Copy-Item (Join-Path $root 'server.js') $out
 Copy-Item (Join-Path $root 'lib') $out -Recurse
+Copy-Item (Join-Path $root 'web-server.js') $out
+if (Test-Path (Join-Path $root 'docs')) { Copy-Item (Join-Path $root 'docs') $out -Recurse }
 Copy-Item (Join-Path $root 'public') $out -Recurse
 # 只保留开源仿宋字体 Fandol Fang（附 COPYING/README）；Windows 系统字体 .ttf 不随包分发
 Get-ChildItem (Join-Path $out 'public\fonts') -Filter '*.ttf' -ErrorAction SilentlyContinue | Remove-Item -Force
@@ -55,11 +57,11 @@ exit /b 1
 
 # 使用说明
 $readme = @'
-柳州模拟器 · Liuzhou Nerves Expansion（便携离线版 V0.0.6（Rotary Tiller））
+柳州模拟器 · Liuzhou Nerves Expansion（便携离线版 V0.0.7-alpha-1227（Rotary Tiller））
 ================================================
 
-对应本体：Liuzhou Nerves V1.4.15f（Hydram Pump）
-  - 进入游戏先选择科室：精神科沿用本体 V1.4.15f
+对应本体：Liuzhou Nerves V1.4.16-alpha-1227（Cryo Pump）
+  - 进入游戏先选择科室：精神科沿用本体 V1.4.16-alpha-1227
   - 非精神科（含全科、预设专科、自定义科室）基础用药/处置/检查由 LLM 生成，需要 API Key；首次生成请耐心等待
   - 启动器会自动寻找空闲端口（7788 起），不会打开到别的游戏实例；实际地址以启动窗口/自动打开的浏览器为准
 

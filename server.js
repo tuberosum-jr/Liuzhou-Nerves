@@ -6,6 +6,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const { round2, rnd, pick, versionCompare } = require('./lib/util');
 const { revisitProbabilities, rollRevisitOutcome, noshowReason } = require('./lib/revisit');
 const {
@@ -13,13 +14,17 @@ const {
   listPresets, findPreset, psychiatryDepartment, normalizeDeptName, buildStarterPrompt,
 } = require('./lib/departments');
 
-const PORT = process.env.PORT || 7788;
+const PORT = Number(process.env.PORT) || 7788;
+const HOST = process.env.LN_HOST || '0.0.0.0';
 const DIR = __dirname;
 const PUB = path.join(DIR, 'public');
-/* 存档、配置、槽位放在用户 AppData，覆盖游戏文件夹不会丢档；
- * 若 AppData 不可写（受限环境），自动退回游戏目录，保证游戏能运行 */
-const ROAMING = process.env.APPDATA || path.join(process.env.USERPROFILE || DIR, 'AppData', 'Roaming');
-let DATA_DIR = path.join(ROAMING, 'LiuzhouNerves');
+/* 存档、配置、槽位放在用户 AppData（或网站模式指定的 LN_DATA_DIR）；
+ * AppData 不可写时回退到游戏目录（仅桌面本地模式）。 */
+const ROAMING = process.env.APPDATA || (process.platform === 'win32'
+  ? path.join(process.env.USERPROFILE || os.homedir(), 'AppData', 'Roaming')
+  : path.join(os.homedir(), '.config'));
+const IS_WEB_SESSION = !!process.env.LN_DATA_DIR;
+let DATA_DIR = IS_WEB_SESSION ? path.resolve(process.env.LN_DATA_DIR) : path.join(ROAMING, 'LiuzhouNerves');
 let dataWritable = false;
 try {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -28,13 +33,16 @@ try {
   fs.unlinkSync(probe);
   dataWritable = true;
 } catch (e) { dataWritable = false; }
-if (!dataWritable) DATA_DIR = DIR;
+if (!dataWritable) {
+  if (IS_WEB_SESSION) { console.error('LN_DATA_DIR 不可写：' + DATA_DIR); process.exit(1); }
+  DATA_DIR = DIR;
+}
 const SAVE = path.join(DATA_DIR, 'save.json');
 const CFG = path.join(DATA_DIR, 'config.json');
 const SAVES_DIR = path.join(DATA_DIR, 'saves');
 try { fs.mkdirSync(SAVES_DIR, { recursive: true }); } catch (e) {}
-// 旧版存档迁移（首次启动时，从游戏目录拷到 AppData）
-if (dataWritable) {
+// 旧版存档迁移（仅桌面本地模式；网站会话绝不导入宿主目录的存档/API Key）
+if (dataWritable && !IS_WEB_SESSION) {
   [['save.json', SAVE], ['config.json', CFG]].forEach(([name, dest]) => {
     const legacy = path.join(DIR, name);
     try { if (!fs.existsSync(dest) && fs.existsSync(legacy)) fs.copyFileSync(legacy, dest); } catch (e) {}
@@ -43,9 +51,9 @@ if (dataWritable) {
 const SLOT_COUNT = 6;
 const slotPath = (n) => path.join(SAVES_DIR, `slot${Math.max(1, Math.min(SLOT_COUNT, Number(n) || 1))}.json`);
 const readSlot = (n) => { try { return JSON.parse(fs.readFileSync(slotPath(n), 'utf8')); } catch (e) { return null; } };
-const TESTKEY_FILE = path.join(DIR, 'testkey.txt');
+const TESTKEY_FILE = path.join(IS_WEB_SESSION ? DATA_DIR : DIR, 'testkey.txt');
 const CNY_PER_CYEN = 2.682;
-const APP_VERSION = 'V0.0.6';
+const APP_VERSION = 'V0.0.7-alpha-1227';
 const VER_NAME = 'Rotary Tiller';
 
 /* 测试密钥 v2：<前缀>#<base64url(密文)>.<base64url(HMAC-8)>
@@ -1339,7 +1347,7 @@ async function patientFeedback(p, bd, ev, adverseCount, danger) {
   const drugs = (bd.items || []).map((x) => state.drugs.find((d) => d.id === x.id)).filter(Boolean);
   // ① 实际不良反应概率：按药物类别风险取最高，叠加警示/危险
   const AE_RISK = { tca: 0.42, snri: 0.3, ssri: 0.22, sga_pa: 0.3, sga_multi: 0.3, benzo: 0.32, z: 0.2, mood: 0.25, gaba: 0.28, beta: 0.15, nri: 0.25, opioid: 0.3 };
-  let aeP = 0.03;
+  let aeP = drugs.length ? 0.03 : 0;
   drugs.forEach((d) => { aeP = Math.max(aeP, AE_RISK[d.cls] || 0.12); });
   if (danger) aeP = 0.8;
   else if (warnN) aeP = Math.min(0.6, aeP + 0.18 * warnN);
@@ -2067,7 +2075,7 @@ const server = http.createServer(async (req, res) => {
       const s = d.specs.find((z) => z.sid === x.spec) || d.specs[0];
       return { d, s, boxes: round2(Number(x.boxes) || 0), dose: String(x.dose || ''), freq: String(x.freq || ''), weeks: Number(x.weeks) || 0 };
     }).filter((x) => x && x.boxes > 0);
-    if (!list.length) return send(res, 400, { error: '请至少选择一种药' });
+    if (!list.length && !svcList.length) return send(res, 400, { error: '无药物处方需至少包含一项处置（如 CBT、心理教育）' });
     for (const it of list) {
       if (it.s.stock < it.boxes) return send(res, 400, { error: `${it.d.name}（${it.s.label}）库存不足（${it.s.stock}）` });
     }
@@ -2081,7 +2089,7 @@ const server = http.createServer(async (req, res) => {
     state.sigCount = state.sigCount || {};
     state.sigCount[sigKey] = (state.sigCount[sigKey] || 0) + 1;
     state.templates = state.templates || [];
-    if (state.sigCount[sigKey] >= 3 && !state.templates.some((t) => t.sig === sigKey)) {
+    if ((list.length || svcList.length) && state.sigCount[sigKey] >= 3 && !state.templates.some((t) => t.sig === sigKey)) {
       state.templates.push({
         id: 'tpl_' + Date.now(), name: '自动模板 ' + (state.templates.length + 1), auto: true, sig: sigKey,
         items: list.map((it) => ({ drug: it.d.id, spec: it.s.sid, dose: it.dose, freq: it.freq, weeks: it.weeks })),
@@ -2089,8 +2097,9 @@ const server = http.createServer(async (req, res) => {
       });
       state.log.unshift({ day: state.day, text: `同一处方已出现第 3 次，自动存为处方模板（${state.templates.length}）` });
     }
-    const rxText = list.map((it) => `${it.d.name}${it.dose ? ' ' + it.dose : ''}${it.freq ? ' ' + it.freq : ''}${it.weeks ? '×' + it.weeks + '周' : ''}（${it.boxes}盒）`).join('；') +
-      (svcList.length ? '＋' + svcList.map((s) => s.name).join('、') : '');
+    const drugText = list.map((it) => `${it.d.name}${it.dose ? ' ' + it.dose : ''}${it.freq ? ' ' + it.freq : ''}${it.weeks ? '×' + it.weeks + '周' : ''}（${it.boxes}盒）`).join('；');
+    const svcText = svcList.length ? svcList.map((s) => s.name).join('、') : '';
+    const rxText = [drugText, svcText ? '处置：' + svcText : '', (!drugText && !svcText) ? '无药物处方（仅诊察）' : ''].filter(Boolean).join('；');
 
     // 评价：LLM 主评（维度+提示词），失败或未配 API 时走规则引擎
     // 价格敏感：自费负担 / 月收入，供 AI 与规则共同参考
@@ -2151,7 +2160,9 @@ const server = http.createServer(async (req, res) => {
     state.ratingSum += ev.overall; state.ratingN += 1;
     state.stats.earn += ev.fee;
     state.stats.rx.push({
-      day: state.day, pid: pt.pid, drug: list[0].d.id, name: ev.names.join('＋'), boxes: totalBoards, fee: ev.fee,
+      day: state.day, pid: pt.pid, drug: list[0] ? list[0].d.id : (svcList[0] ? svcList[0].id : 'no_drug'),
+      name: ev.names.join('＋') || (svcList.length ? '处置：' + svcList.map((s) => s.name).join('＋') : '无药物处方'),
+      boxes: totalBoards, fee: ev.fee,
       overall: ev.overall, eff: ev.eff, eco: ev.eco, appr: ev.appr,
       amount: bd.drugTotal,
       outAmount: round2(bd.items.filter((x) => !x.covered).reduce((a, x) => a + x.amount, 0)),
@@ -2159,7 +2170,8 @@ const server = http.createServer(async (req, res) => {
       aeScore,
       sugCount: sugList.length,
       // 处方明细（供稽查/申诉复核使用）
-      detail: bd.items.map((x) => `${x.name}${x.dose ? ' ' + x.dose : ''}${x.freq ? ' ' + x.freq : ''}×${x.boxes}盒`).join('＋'),
+      detail: bd.items.map((x) => `${x.name}${x.dose ? ' ' + x.dose : ''}${x.freq ? ' ' + x.freq : ''}×${x.boxes}盒`).join('＋')
+        || (svcList.length ? svcList.map((s) => `${s.name}×${s.times}`).join('＋') : '无药物处方（仅诊察）'),
       patient: `${pt.pid} ${pt.name} · ${cleanDxText(pt.dx)}`,
       danger: aeList.some((w) => /严重安全风险|不属于精神科/.test(w)),
       aeText: aeList.join('；').slice(0, 300),
@@ -2188,8 +2200,8 @@ const server = http.createServer(async (req, res) => {
       comment, quote,
     };
     const firstLineHit = list.some((it) => (pt.fl || []).includes(it.d.id));
-    if (weeks && !ev.meme) state.followups.push({
-      pid: pt.pid, name: pt.name, dx: pt.dx, plan: ev.names.join('＋'), day: state.day + weeks * 7, note,
+    if (weeks && !ev.meme && (list.length || svcList.length)) state.followups.push({
+      pid: pt.pid, name: pt.name, dx: pt.dx, plan: ev.names.join('＋') || (svcList.length ? svcList.map((s) => s.name).join('＋') : '无药物处方'), day: state.day + weeks * 7, note,
       special: pt.special || null,
       intervalWeeks: weeks,
       rxItems: list.map((it) => ({ drug: it.d.id, spec: it.s.sid, dose: it.dose, freq: it.freq, weeks: it.weeks, boxes: it.boxes })),
@@ -2786,7 +2798,7 @@ function introCostOfTest(name) {
   });
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, HOST, () => {
   console.log(`\n  柳州模拟器（Liuzhou Nerves）已启动： http://localhost:${PORT}\n  1 cyen = ${CNY_PER_CYEN} CNY ｜ 存档：${SAVE}\n`);
 });
 
