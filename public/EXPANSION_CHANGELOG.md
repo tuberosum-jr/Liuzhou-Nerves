@@ -3,9 +3,15 @@
 > 独立于 Liuzhou Nerves 本体的更新日志。Expansion 使用独立的版本线（`expansion-v...`），发行不占本体 Release 的 Latest 标记，也不跟随本体的高速更新节奏。
 > 每组版本都会注明所映射/对应的 Liuzhou Nerves 本体版本；精神科模式直接沿用该本体版本的内容。
 
-## Expansion V0.0.7-alpha-1227（Rotary Tiller）· 2026-12-27 03:35
+## Expansion V0.0.7-alpha-1327（Rotary Tiller）· 2026-12-27 04:05
 
-**对应本体：Liuzhou Nerves V1.4.16-alpha-1227（Cryo Pump）**
+**对应本体：Liuzhou Nerves V1.4.16-alpha-1327（Cryo Pump）**
+
+### 移动端提示页
+- 与本体同步：手机/平板 UA 在页面入口阶段直接收到 HTTP 200 的提示页（固定文案、深灰居中、无按钮/链接/其他元素），不进入游戏、不加载 `app.js`、不创建会话、不写 `DATA_DIR`
+- 开启「请求桌面网站」时由前端小屏/触屏兜底（≤1024px 且触屏），同样只显示提示页，不加载游戏脚本、不调用 API
+- 会话延迟到首次 `/api/...` 请求才创建；`/healthz` 始终正常 200；PC 端页面、API、Cookie、存档逻辑不变
+- `/liuzhou-nerves-expansion/` 与主线 `/liuzhou-nerves/` 均生效
 
 ### 库存不足跳转药房：主窗口置顶
 - 与本体同步：跳转药房时把采购所在的主窗口置顶，避免患者处方窗口挡住采购；采购弹窗仍在新一层
@@ -21,7 +27,7 @@
 - 新增 `web-server.js`、`docs/WEB_DEPLOY.md`、`npm run web`：**单 Node 进程**服务所有访客（不按玩家起子进程/额外端口）；每个浏览器会话通过 HttpOnly Cookie `ln_sid` 获得独立的 `server.js` 模块实例与独立会话目录，各自存档、各自 API Key；不读取宿主存档/配置
 - 前端支持 `BASE_PATH`（自动注入 `<base>` 与 `window.__LN_BASE__`），API/静态资源带前缀；反向代理下正确设置 Cookie Path/Secure
 - 已按托管信息配置默认值：`BASE_PATH=/liuzhou-nerves-expansion/`、`PORT=3102`、`HOST=127.0.0.1`、`DATA_DIR=/var/lib/medqaje-game/liuzhou-nerves-expansion`；主线使用路径 `/liuzhou-nerves/`、端口 3101 与独立数据目录
-- 对应本体版本为 `V1.4.16-alpha-1227（Cryo Pump）`
+- 对应本体版本为 `V1.4.16-alpha-1327（Cryo Pump）`
 
 ## Expansion V0.0.6（Rotary Tiller）· 2026-12-16 00:50
 

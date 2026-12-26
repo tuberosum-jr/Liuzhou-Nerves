@@ -1,8 +1,8 @@
 {
   "name": "liuzhou-nerves-expansion",
-  "version": "0.0.7-alpha-1227",
+  "version": "0.0.7-alpha-1327",
   "private": true,
-  "description": "柳州模拟器 · Liuzhou Nerves Expansion — 多科室门诊处方与经营模拟实验分支（对应本体 V1.4.16-alpha-1227）",
+  "description": "柳州模拟器 · Liuzhou Nerves Expansion — 多科室门诊处方与经营模拟实验分支（对应本体 V1.4.16-alpha-1327）",
   "engines": {
     "node": ">=18"
   },

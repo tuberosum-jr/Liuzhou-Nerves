@@ -4,9 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>柳州模拟器 · Liuzhou Nerves Expansion V0.0.0</title>
+<script>
+(function () {
+  try {
+    var narrow = window.matchMedia ? window.matchMedia('(max-width: 1024px)').matches : false;
+    var coarse = window.matchMedia ? window.matchMedia('(pointer: coarse)').matches : false;
+    var touch = coarse || (navigator.maxTouchPoints || 0) > 0 || ('ontouchstart' in window);
+    if (narrow && touch) {
+      window.__LN_MOBILE_BLOCKED__ = true;
+      document.documentElement.className = (document.documentElement.className + ' ln-mobile-blocked').trim();
+    }
+  } catch (e) {}
+})();
+</script>
+<style>
+#ln-mobile-notice{display:none}
+html.ln-mobile-blocked, html.ln-mobile-blocked body{margin:0;min-height:100%;background:#2f3033}
+html.ln-mobile-blocked body{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;box-sizing:border-box;color:#e6e6e6;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;font-size:16px;line-height:1.8;text-align:center}
+html.ln-mobile-blocked body > *{display:none!important}
+html.ln-mobile-blocked body > #ln-mobile-notice{display:block!important;max-width:32em;margin:0;padding:0;border:0;background:none;box-shadow:none;color:inherit;font:inherit}
+</style>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="ln-mobile-notice">对不起，目前该游戏未作移动端适配，请使用 PC 游玩</div>
 <div class="bglayer show" id="bgA" style="background-image:url('bg/3.jpg')"></div>
 <div class="bglayer" id="bgB"></div>
 <div class="bgshade"></div>
@@ -286,6 +307,8 @@
 <!-- 对话框由 app.js 动态创建（可多开） -->
 
 <div id="toast" class="toast hidden"></div>
-<script src="app.js"></script>
+<script>
+if (!window.__LN_MOBILE_BLOCKED__) document.write('<script src="app.js"><\/script>');
+</script>
 </body>
 </html>

@@ -13,6 +13,8 @@
 - 每个浏览器会话通过 HttpOnly Cookie `ln_sid` 识别；`web-server.js` 在**同一个进程内**为该会话创建独立的 `server.js` 模块实例（独立 state/config/主密码/API Key）
 - 每个会话的数据隔离在 `DATA_DIR/sessions/<ln_sid>/`：`save.json`、`config.json`（API Key 由访客自己的主密码加密）、`saves/`
 - 仅共享代码/静态资源/只读常量；没有共享的玩家状态
+- **移动端提示页**：入口页面请求在创建会话前按 User-Agent 判断；手机/平板 UA 直接返回 HTTP 200 的深灰居中提示页（仅固定文案“对不起，目前该游戏未作移动端适配，请使用 PC 游玩”），不加载 `app.js`、不分配 Cookie、不创建游戏会话、不写 `DATA_DIR`
+- 开启“请求桌面网站”的设备：前端内联兜底检测（窄屏 ≤1024px 且触屏）显示同一提示页，不加载 `app.js`、不调用 `/api`；会话延迟到首次 `/api/...` 请求才创建
 - 会话空闲后从内存卸载（数据保留）；内存中的会话数有上限（超出回收最久未用会话）；过期目录按 TTL 清理
 - **不使用 WebSocket / Socket.IO**：页面、静态资源、`/api/...`、`/healthz` 全部为标准 HTTP
 - 无账号系统：清空 Cookie、换浏览器或换设备会失去原会话访问权；玩家各自填写自己的 API Key
@@ -31,7 +33,7 @@ node web-server.js
 
 或 `npm run web`（环境变量默认值与上面一致；部署时仍建议显式写出）。
 
-- 首次启动会自动创建 `DATA_DIR/sessions/`
+- `DATA_DIR/sessions/<sid>/` 在首次真正创建会话（第一次 `/api/...` 请求）时才创建；入口页面、静态资源、`/healthz` 和移动端拦截都不会写 `DATA_DIR`
 - 外层网关将 `https://play.medqaje.org/liuzhou-nerves-expansion/...` 去掉 `/liuzhou-nerves-expansion` 前缀后转发到 `127.0.0.1:3102` 的根路径；本进程内部页面 `/`、`/api/...`、`/healthz` 等都按根路径提供
 - 为便于本地直连测试，`web-server.js` 也兼容未去前缀的请求（访问 `/liuzhou-nerves-expansion/...` 也能工作）
 - 健康检查：`GET /healthz`（或经网关的 `/liuzhou-nerves-expansion/healthz`）返回 200 JSON，不创建会话
