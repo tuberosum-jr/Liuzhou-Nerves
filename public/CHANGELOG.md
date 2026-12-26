@@ -18,9 +18,11 @@
 - 修复无药物处方下的日志文本、统计记录、复诊方案与患者反馈副作用概率等兼容处理
 
 ### 网站 / VPS 多访客运行准备
-- 新增 `web-server.js`：每个浏览器会话通过 HttpOnly Cookie 获得独立的 `server.js` 子进程与独立 `LN_DATA_DIR`，访客各自存档、各自 API Key，互不读取站长本机存档/配置
-- `server.js` 支持 `LN_DATA_DIR`、`LN_HOST`、`HOST`、跨平台默认数据目录；网站会话不导入宿主目录的 save/config/testkey
-- 新增 `npm run web` 与 [docs/WEB_DEPLOY.md](docs/WEB_DEPLOY.md)（systemd、Nginx + HTTPS、备份、会话上限/清理）
+- 新增 `web-server.js`：**一个 Node 进程服务所有在线玩家**（不按玩家起子进程、不额外监听端口）；每个浏览器会话通过 HttpOnly Cookie `ln_sid` 获得独立的 `server.js` 模块实例与独立会话目录，访客各自存档、各自 API Key，互不读取站长本机存档/配置
+- `server.js` 支持 `LN_DATA_DIR`、`LN_HOST`、`LN_BASE_PATH` 与按需导出请求处理器；网站会话不导入宿主目录的 save/config/testkey
+- 前端支持 `BASE_PATH` 路径前缀（自动注入 `<base>` 与 `window.__LN_BASE__`），API、静态资源均带前缀；支持反向代理下的 `X-Forwarded-Proto`/Cookie `Path` 与 `Secure`
+- 已按托管信息配置默认值：主线 `BASE_PATH=/liuzhou-nerves/`、`PORT=3101`、`HOST=127.0.0.1`、`DATA_DIR=/var/lib/medqaje-game/liuzhou-nerves`；开放版使用路径 `/liuzhou-nerves-expansion/`、端口 3102 与独立数据目录
+- 新增 `npm run web` 与 [docs/WEB_DEPLOY.md](docs/WEB_DEPLOY.md)（Cloudflare Tunnel/网关前缀、systemd、SIGTERM、`/healthz`、数据目录初始化/备份/恢复、会话上限/清理）
 - 版本号采用带时间标记的 alpha 编号：`V1.4.16-alpha-1227`
 
 ## V1.4.15f（Hydram Pump）· 2026-12-16 00:50

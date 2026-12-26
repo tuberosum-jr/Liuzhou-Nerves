@@ -12,6 +12,13 @@ const { revisitProbabilities, rollRevisitOutcome, noshowReason } = require('./li
 
 const PORT = Number(process.env.PORT) || 7788;
 const HOST = process.env.LN_HOST || '0.0.0.0';
+// 浏览器侧前缀（网站反向代理场景由 web-server.js 通过 LN_BASE_PATH 传入；本机运行固定为 /）
+const BROWSER_BASE = (() => {
+  let b = String(process.env.LN_BASE_PATH || '/');
+  if (!b.startsWith('/')) b = '/' + b;
+  if (!b.endsWith('/')) b += '/';
+  return b;
+})();
 const DIR = __dirname;
 const PUB = path.join(DIR, 'public');
 /* 存档、配置、槽位放在用户 AppData（或网站模式指定的 LN_DATA_DIR）；
@@ -2664,12 +2671,26 @@ function introCostOfTest(name) {
   if (!file.startsWith(PUB)) return send(res, 403, { error: 'forbidden' });
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('not found'); }
+    if (p === '/' || p === '/index.html') {
+      let html = data.toString('utf8');
+      if (!html.includes('window.__LN_BASE__')) {
+        const baseAttr = String(BROWSER_BASE).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+        html = html.replace('<head>', `<head>\n<base href="${baseAttr}">`)
+          .replace('</head>', `<script>window.__LN_BASE__=${JSON.stringify(BROWSER_BASE)};</script>\n</head>`);
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(html);
+    }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
     res.end(data);
   });
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`\n  柳州模拟器（Liuzhou Nerves）已启动： http://localhost:${PORT}\n  1 cyen = ${CNY_PER_CYEN} CNY ｜ 存档：${SAVE}\n`);
-});
+if (require.main === module) {
+  server.listen(PORT, HOST, () => {
+    console.log(`\n  柳州模拟器（Liuzhou Nerves）已启动： http://localhost:${PORT}\n  1 cyen = ${CNY_PER_CYEN} CNY ｜ 存档：${SAVE}\n`);
+  });
+}
+/* 供 web-server.js 在单进程内加载独立会话模块时调用 */
+module.exports = { handle: server.listeners('request')[0], dataDir: DATA_DIR, basePath: BROWSER_BASE };
 
