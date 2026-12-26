@@ -18,7 +18,9 @@
 - 无药物时的日志、统计、复诊方案与患者反馈兼容处理同步实现
 
 ### 网站 / VPS 多访客运行准备
-- 新增 `web-server.js`、`docs/WEB_DEPLOY.md`、`npm run web`：每访客独立会话存档与独立 API Key；不读取宿主存档/配置
+- 新增 `web-server.js`、`docs/WEB_DEPLOY.md`、`npm run web`：**单 Node 进程**服务所有访客（不按玩家起子进程/额外端口）；每个浏览器会话通过 HttpOnly Cookie `ln_sid` 获得独立的 `server.js` 模块实例与独立会话目录，各自存档、各自 API Key；不读取宿主存档/配置
+- 前端支持 `BASE_PATH`（自动注入 `<base>` 与 `window.__LN_BASE__`），API/静态资源带前缀；反向代理下正确设置 Cookie Path/Secure
+- 已按托管信息配置默认值：`BASE_PATH=/liuzhou-nerves-expansion/`、`PORT=3102`、`HOST=127.0.0.1`、`DATA_DIR=/var/lib/medqaje-game/liuzhou-nerves-expansion`；主线使用路径 `/liuzhou-nerves/`、端口 3101 与独立数据目录
 - 对应本体版本为 `V1.4.16-alpha-1227（Cryo Pump）`
 
 ## Expansion V0.0.6（Rotary Tiller）· 2026-12-16 00:50

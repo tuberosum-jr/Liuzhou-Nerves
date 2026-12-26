@@ -86,14 +86,18 @@ AI 功能通过 **OpenAI 兼容接口** 调用，默认地址 `https://api.deeps
 
 ## 在网站 / VPS 上运行（多访客）
 
-需要可运行 Node.js 18+ 的后端（`server.js` + `public/`），不能只用纯静态托管。`web-server.js` 提供多访客入口：每个浏览器会话通过 HttpOnly Cookie 识别，拥有独立存档、设置、主密码和**自己的 API Key**（不会读取站长本机的 config/save）。无账号系统：清空 Cookie 或换设备会失去原会话访问权。
+适用 Ubuntu 24.04 + Node.js 18+ 的 VPS（单实例 1 vCPU / 1 GB 可运行；零 npm 依赖）。**一个 Node 进程服务所有在线玩家**，不为每个玩家启动子进程或监听新端口；每个浏览器会话通过 HttpOnly Cookie `ln_sid` 识别，在本进程内有独立的存档、设置、主密码和**自己的 API Key**（不会读取站长本机的 config/save）。无账号系统：清空 Cookie 或换设备会失去原会话访问权。
+
+- 最终访问地址：**https://play.medqaje.org/liuzhou-nerves-expansion/**（`BASE_PATH=/liuzhou-nerves-expansion/`）
+- 服务端监听：`HOST=127.0.0.1`、`PORT=3102`（外层网关使用 3001，不要占用）
+- 数据目录：`DATA_DIR=/var/lib/medqaje-game/liuzhou-nerves-expansion`
 
 ```bash
-PORT=8080 LN_WEB_DATA=/var/lib/liuzhou-nerves/sessions node web-server.js
+HOST=127.0.0.1 PORT=3102 BASE_PATH=/liuzhou-nerves-expansion/ DATA_DIR=/var/lib/medqaje-game/liuzhou-nerves-expansion node web-server.js
 # 或 npm run web
 ```
 
-详细部署（systemd、Nginx + HTTPS、备份、会话上限与安全注意）见 [docs/WEB_DEPLOY.md](docs/WEB_DEPLOY.md)。
+详细部署（架构、网关前缀/Cloudflare、systemd、数据目录初始化/备份/恢复、会话上限与安全）见 [docs/WEB_DEPLOY.md](docs/WEB_DEPLOY.md)。
 
 ## 管理测试密钥（可选）
 

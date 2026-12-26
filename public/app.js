@@ -2,6 +2,13 @@
 let S = null, CFG = null, CNY = 2.682;
 let APP_VER = '', APP_NAME = '', deptChooserOpen = false;
 const $ = (s) => document.querySelector(s);
+// 网站反向代理前缀（由 server.js 注入 window.__LN_BASE__；本机运行时为 /）
+const APP_BASE = (() => {
+  let b = (window.__LN_BASE__ || '/');
+  if (!b.startsWith('/')) b = '/' + b;
+  if (!b.endsWith('/')) b += '/';
+  return b;
+})();
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const money = (n) => Number(n).toFixed(1);
 const slotsOf = (rep) => (rep < 60 ? 1 : rep < 100 ? 2 : rep < 140 ? 3 : rep < 180 ? 4 : rep < 220 ? 5 : 6);
@@ -103,7 +110,7 @@ function doseOptions(label, keep, drug) {
 const K = (k) => (k % 1 ? k.toFixed(1) : String(k));
 
 async function api(path, body) {
-  const r = await fetch('/api' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const r = await fetch(APP_BASE + 'api' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || '操作失败');
   return j;
