@@ -56,7 +56,7 @@ const slotPath = (n) => path.join(SAVES_DIR, `slot${Math.max(1, Math.min(SLOT_CO
 const readSlot = (n) => { try { return JSON.parse(fs.readFileSync(slotPath(n), 'utf8')); } catch (e) { return null; } };
 const TESTKEY_FILE = path.join(IS_WEB_SESSION ? DATA_DIR : DIR, 'testkey.txt');
 const CNY_PER_CYEN = 2.682;
-const APP_VERSION = 'V1.4.16-alpha-1227';
+const APP_VERSION = 'V1.4.16-alpha-1327';
 const VER_NAME = 'Cryo Pump';
 
 /* 测试密钥 v2：<前缀>#<base64url(密文)>.<base64url(HMAC-8)>

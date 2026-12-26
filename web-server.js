@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * Liuzhou Nerves · 网站入口（单 Node 进程、多访客隔离）
+ * Liuzhou Nerves · 网站入口（单 Node 进程、多访客隔离、移动端拦截）
  *
  * - 一个 Node 进程服务所有在线玩家；不为每个玩家启动子进程或监听新端口
  * - 通过 HttpOnly Cookie `ln_sid` 识别访客；每个访客在本进程内有独立的 server.js 模块实例
- *   （独立 state / config / 主密码 / API Key，存档按会话目录隔离在 DATA_DIR/sessions/<sid>）
- * - 浏览器侧路径前缀由 BASE_PATH 决定（默认 /liuzhou-nerves/）；外层网关去掉前缀后转发到本进程根路径
- * - 页面、静态资源、/api、/healthz 都在内部按根路径提供；本服务不使用 WebSocket
+ *   （独立 state / config / 主密码 / API Key，存档按会话隔离在 DATA_DIR/sessions/<sid>）
+ * - 入口页面请求阶段按 User-Agent 识别手机/平板：直接返回 200 提示页，不创建会话、不写 DATA_DIR
+ * - 桌面 UA 但实际是窄屏触屏设备：前端 inline 兜底提示页（不加载 app.js，不调用 /api，同样不创建会话）
+ * - 浏览器侧路径前缀由 BASE_PATH 决定；外层网关去掉前缀后转发到本进程根路径
  *
  * 环境变量：
  *   HOST                监听地址（默认 127.0.0.1）
@@ -25,6 +26,7 @@ const Module = require('module');
 
 const DIR = __dirname;
 const SERVER_JS = path.join(DIR, 'server.js');
+const PUBLIC = path.join(DIR, 'public');
 const PORT = Number(process.env.PORT) || 3101;
 const HOST = process.env.HOST || '127.0.0.1';
 const BASE_PATH = (() => {
@@ -41,12 +43,32 @@ const IDLE_MS = Math.max(1, Number(process.env.LN_SESSION_IDLE_MIN) || 45) * 600
 const TTL_DAYS = Math.max(1, Number(process.env.LN_SESSION_TTL_DAYS) || 30);
 const SID_RE = /^[a-f0-9]{32}$/;
 const BASE_NO_TRAIL = BASE_PATH === '/' ? '' : BASE_PATH.slice(0, -1);
+const MOBILE_NOTICE = '对不起，目前该游戏未作移动端适配，请使用 PC 游玩';
+const MOBILE_UA_RE = /Mobi|Android|iPhone|iPad|iPod|Windows Phone|IEMobile|BlackBerry|Opera Mini|webOS|Kindle|Silk|PlayBook|Tablet|HarmonyOS/i;
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp',
+  '.otf': 'font/otf', '.ttf': 'font/ttf', '.woff': 'font/woff', '.woff2': 'font/woff2',
+};
 const sessions = new Map(); // sid -> { app, last, dir }
 const log = (...args) => console.log(new Date().toISOString(), ...args);
 
-fs.mkdirSync(SESSION_ROOT, { recursive: true });
 const SERVER_CODE = fs.readFileSync(SERVER_JS, 'utf8');
+const MOBILE_PAGE = '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>' + MOBILE_NOTICE + '</title>\n<style>\nhtml,body{margin:0;height:100%;background:#2f3033}\nbody{display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;color:#e6e6e6;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;font-size:16px;line-height:1.8;text-align:center}\np{margin:0;max-width:32em}\n</style>\n</head>\n<body><p>' + MOBILE_NOTICE + '</p></body>\n</html>\n';
+const INDEX_HTML = (() => {
+  let html = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
+  if (!html.includes('window.__LN_BASE__')) {
+    const baseAttr = String(BASE_PATH).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+    html = html.replace('<head>', `<head>\n<base href="${baseAttr}">`)
+      .replace('</head>', `<script>window.__LN_BASE__=${JSON.stringify(BASE_PATH)};</script>\n</head>`);
+  }
+  return html;
+})();
 
+function isMobileUA(req) { return MOBILE_UA_RE.test(String(req.headers['user-agent'] || '')); }
 function cookieSid(req) {
   const raw = String(req.headers.cookie || '');
   for (const part of raw.split(';')) {
@@ -107,6 +129,27 @@ function getSession(sid) {
   touchDir(s.dir);
   return s;
 }
+function sendMobilePage(req, res) {
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Vary': 'User-Agent' });
+  res.end(req.method === 'HEAD' ? '' : MOBILE_PAGE);
+}
+function serveIndex(req, res, sid) {
+  if (!sid) res.setHeader('Set-Cookie', cookieFor(crypto.randomBytes(16).toString('hex'), req));
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Vary': 'User-Agent' });
+  res.end(req.method === 'HEAD' ? '' : INDEX_HTML);
+}
+function serveStatic(req, res, pathname) {
+  if (pathname === '/favicon.ico') { res.writeHead(204); return res.end(); }
+  let decoded;
+  try { decoded = decodeURIComponent(pathname); } catch (e) { res.writeHead(400); return res.end('Bad request'); }
+  const file = path.normalize(path.join(PUBLIC, decoded));
+  if (file !== PUBLIC && !file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end('Forbidden'); }
+  fs.readFile(file, (err, data) => {
+    if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.end(req.method === 'HEAD' ? '' : data);
+  });
+}
 
 const server = http.createServer((req, res) => {
   try {
@@ -121,23 +164,32 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: true, service: 'liuzhou-nerves', basePath: BASE_PATH, sessions: sessions.size, maxSessions: MAX_SESSIONS }));
     }
-    const sid = cookieSid(req);
-    const isNew = !sid;
-    if (isNew && pathname === '/favicon.ico') { res.writeHead(204); return res.end(); }
-    const isEntry = pathname === '/' || pathname === '/index.html';
-    const isApi = pathname === '/api' || pathname.startsWith('/api/');
-    if (isNew && !isEntry && !isApi) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
-    const sessionId = sid || crypto.randomBytes(16).toString('hex');
-    const s = getSession(sessionId);
-    if (isNew) res.setHeader('Set-Cookie', cookieFor(sessionId, req));
-    const ret = s.app.handle(req, res);
-    if (ret && typeof ret.catch === 'function') {
-      ret.catch((e) => {
-        log('request handler error:', e && e.message ? e.message : e);
-        if (!res.headersSent) { res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ error: '服务器内部错误' })); }
-        else { try { res.end(); } catch (x) {} }
-      });
+    const isGet = req.method === 'GET' || req.method === 'HEAD';
+    if (isGet && (pathname === '/' || pathname === '/index.html')) {
+      // 页面入口阶段直接判断 UA：移动端返回提示页，不分配 Cookie、不创建会话、不写 DATA_DIR
+      if (isMobileUA(req)) return sendMobilePage(req, res);
+      // 桌面入口：只发页面；Cookie 可先分配，但会话/DATA_DIR 延迟到首次 /api 请求才创建
+      return serveIndex(req, res, cookieSid(req));
     }
+    if (isGet && pathname !== '/api' && !pathname.startsWith('/api/')) return serveStatic(req, res, pathname);
+    if (pathname === '/api' || pathname.startsWith('/api/')) {
+      const sid = cookieSid(req);
+      const isNew = !sid;
+      const sessionId = sid || crypto.randomBytes(16).toString('hex');
+      const s = getSession(sessionId);
+      if (isNew) res.setHeader('Set-Cookie', cookieFor(sessionId, req));
+      const ret = s.app.handle(req, res);
+      if (ret && typeof ret.catch === 'function') {
+        ret.catch((e) => {
+          log('request handler error:', e && e.message ? e.message : e);
+          if (!res.headersSent) { res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ error: '服务器内部错误' })); }
+          else { try { res.end(); } catch (x) {} }
+        });
+      }
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not found');
   } catch (e) {
     log('request failed:', e && e.message ? e.message : e);
     if (!res.headersSent) { res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('服务暂时不可用，请稍后刷新重试。'); }
@@ -148,7 +200,7 @@ server.listen(PORT, HOST, () => {
   log(`Liuzhou Nerves Web listening on http://${HOST}:${PORT}  base=${BASE_PATH}  data=${DATA_DIR}  maxSessions=${MAX_SESSIONS}`);
 });
 
-// 回收空闲会话模块与过期会话数据
+// 回收空闲会话模块与过期会话数据（DATA_DIR 在首个 /api 会话创建前不会被写入）
 setInterval(() => {
   const now = Date.now();
   for (const [sid, s] of [...sessions]) {

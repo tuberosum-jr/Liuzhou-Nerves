@@ -3,7 +3,14 @@
 > 柳州模拟器 · Liuzhou Nerves
 > 说明：**更新日志从 V1.3.22 开始记录**（更早版本未留档）。**从 V1.4.9a 起记录精确时间（北京时间）**；更早版本未记录具体时间，不额外标注。以后每次更新都会在此追加，最新在上；有时间的标题格式为 `Vx.y.z（代号）· 时间`。
 
-## V1.4.16-alpha-1227（Cryo Pump）· 2026-12-27 03:35
+## V1.4.16-alpha-1327（Cryo Pump）· 2026-12-27 04:05
+
+### 移动端提示页
+- 页面入口阶段按 User-Agent 判断手机/平板：直接返回 HTTP 200 的深灰底居中提示页，不进入游戏、不加载 `app.js`、不创建游戏会话、不写 `DATA_DIR`
+- 页面只显示固定文案：“对不起，目前该游戏未作移动端适配，请使用 PC 游玩”，无按钮、链接、倒计时或其他元素
+- 对开启「请求桌面网站」的设备再加前端兜底：窄屏（≤1024px）且触屏时同样只显示提示页，且不加载游戏主脚本、不调用 API
+- 入口页面与静态资源不再提前创建会话：会话/存档目录延迟到第一次 `/api/...` 请求才创建；`/healthz` 始终正常 200；PC 端页面、API、Cookie、存档逻辑不变
+- 主线 `/liuzhou-nerves/` 与 Expansion `/liuzhou-nerves-expansion/` 均生效
 
 ### 库存不足跳转药房：主窗口置顶
 - 「库存不足 → 去药房采购」后自动把采购所在的**主窗口**置顶，不再被患者处方窗口压住；采购弹窗仍在新一层打开
@@ -23,7 +30,7 @@
 - 前端支持 `BASE_PATH` 路径前缀（自动注入 `<base>` 与 `window.__LN_BASE__`），API、静态资源均带前缀；支持反向代理下的 `X-Forwarded-Proto`/Cookie `Path` 与 `Secure`
 - 已按托管信息配置默认值：主线 `BASE_PATH=/liuzhou-nerves/`、`PORT=3101`、`HOST=127.0.0.1`、`DATA_DIR=/var/lib/medqaje-game/liuzhou-nerves`；开放版使用路径 `/liuzhou-nerves-expansion/`、端口 3102 与独立数据目录
 - 新增 `npm run web` 与 [docs/WEB_DEPLOY.md](docs/WEB_DEPLOY.md)（Cloudflare Tunnel/网关前缀、systemd、SIGTERM、`/healthz`、数据目录初始化/备份/恢复、会话上限/清理）
-- 版本号采用带时间标记的 alpha 编号：`V1.4.16-alpha-1227`
+- 版本号采用带时间标记的 alpha 编号：`V1.4.16-alpha-1327`
 
 ## V1.4.15f（Hydram Pump）· 2026-12-16 00:50
 
