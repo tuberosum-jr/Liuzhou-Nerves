@@ -3,6 +3,18 @@
 > 独立于 Liuzhou Nerves 本体的更新日志。Expansion 使用独立的版本线（`expansion-v...`），发行不占本体 Release 的 Latest 标记，也不跟随本体的高速更新节奏。
 > 每组版本都会注明所映射/对应的 Liuzhou Nerves 本体版本；精神科模式直接沿用该本体版本的内容。
 
+## Expansion V0.0.7-alpha-1427（Rotary Tiller）· 2026-12-27 05:15
+
+**对应本体：Liuzhou Nerves V1.4.16-alpha-1427（Cryo Pump）**
+
+### 代码模块化解耦
+- 与本体同步：将药品目录、病例模板、默认状态、计费、稽查、LLM 客户端、密钥/测试密钥、JSON 读写辅助拆到 `lib/` 独立模块，`server.js` 仅保留 HTTP 路由、持久化与运行时编排
+- 主线与 Expansion 共用 `lib/drugs.js`、`lib/cases.js`、`lib/billing.js`、`lib/audit.js`、`lib/llm.js`、`lib/key-vault.js`、`lib/testkey.js`、`lib/jsonfile.js`；`lib/defaults.js` 保留 Expansion 的科室字段差异；`lib/departments.js` 仍为 Expansion 专属扩展
+
+### 单文件 .exe 启动器（自解压）
+- Expansion 同样提供单文件 `.exe`：内嵌 Node 运行时与游戏文件，双击可玩；自动解压到 `%LOCALAPPDATA%\LiuzhouNerves\app-<版本号>`，存档仍保存在 `%APPDATA%\LiuzhouNerves`
+- 启动器自动选本地可用端口、打开默认浏览器，并提供“打开游戏页面 / 退出游戏”小窗口；退出时结束自己启动的 Node 服务
+
 ## Expansion V0.0.7-alpha-1327（Rotary Tiller）· 2026-12-27 04:05
 
 **对应本体：Liuzhou Nerves V1.4.16-alpha-1327（Cryo Pump）**
