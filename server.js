@@ -20,6 +20,7 @@ const { createLlmClient } = require('./lib/llm');
 const { encryptKey, decryptKey } = require('./lib/key-vault');
 const { decodeTestKey } = require('./lib/testkey');
 const { readJSON, writeJSON } = require('./lib/jsonfile');
+const saveMgr = require('./lib/save-manager');
 
 const PORT = Number(process.env.PORT) || 7788;
 const HOST = process.env.LN_HOST || '0.0.0.0';
@@ -62,12 +63,9 @@ if (dataWritable && !IS_WEB_SESSION) {
     try { if (!fs.existsSync(dest) && fs.existsSync(legacy)) fs.copyFileSync(legacy, dest); } catch (e) {}
   });
 }
-const SLOT_COUNT = 6;
-const slotPath = (n) => path.join(SAVES_DIR, `slot${Math.max(1, Math.min(SLOT_COUNT, Number(n) || 1))}.json`);
-const readSlot = (n) => { try { return JSON.parse(fs.readFileSync(slotPath(n), 'utf8')); } catch (e) { return null; } };
 const TESTKEY_FILE = path.join(IS_WEB_SESSION ? DATA_DIR : DIR, 'testkey.txt');
-const APP_VERSION = 'V1.4.16-alpha-1427';
-const VER_NAME = 'Cryo Pump';
+const APP_VERSION = 'V1.4.17-alpha1227';
+const VER_NAME = 'Roller Pump';
 
 /* 测试密钥 v2：<前缀>#<base64url(密文)>.<base64url(HMAC-8)>
  * - 密钥流由「前缀 + 内部密文」派生：改前缀 → 解错 + HMAC 校验失败
@@ -93,6 +91,34 @@ const state = readJSON(SAVE, null) || freshState();
 const save = () => writeJSON(SAVE, state);
 const config = readJSON(CFG, { baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: 'deepseek-chat' });
 const { llm, parseJSON } = createLlmClient(config);
+
+/* ---------------- 存档目录 / 自动存档设置（alpha-1227） ---------------- */
+function autoSettingsInfo() { return saveMgr.normalizeAuto(config.autoSave); }
+function currentSaveRoot() {
+  if (!IS_WEB_SESSION && config.saveDir) {
+    try { return path.resolve(String(config.saveDir)); } catch (e) {}
+  }
+  return SAVES_DIR;
+}
+function saveSettingsPayload() {
+  return {
+    defaultDir: SAVES_DIR, dir: currentSaveRoot(), customDir: IS_WEB_SESSION ? '' : (config.saveDir || ''),
+    canChangeDir: !IS_WEB_SESSION, auto: autoSettingsInfo(),
+  };
+}
+function ensureSaveRoot() { const root = currentSaveRoot(); saveMgr.ensureDir(root); return root; }
+function maybeAutoSaveOnNewDay() {
+  const a = autoSettingsInfo();
+  const day = Number(state.day) || 1;
+  const last = Number.isFinite(Number(state.lastAutoSaveDay)) ? Number(state.lastAutoSaveDay) : day;
+  if (day - last < a.days) return null;
+  const prev = state.lastAutoSaveDay;
+  state.lastAutoSaveDay = day;
+  try { return saveMgr.writeAuto(ensureSaveRoot(), state, a.max); }
+  catch (e) { state.lastAutoSaveDay = prev; throw e; }
+}
+/* 旧 slot1~6（曾位于 saves/ 根下）→ manual/ 下的命名旧存档，列表时自动识别显示 */
+try { saveMgr.migrateLegacySlots(SAVES_DIR); } catch (e) {}
 /* ---------- API Key 主密码加密（AES-256-GCM + scrypt） ---------- */
 let masterPw = null;                 // 仅内存中保留，用于重新加密
 let locked = false;                  // 已加密但尚未解锁
@@ -109,6 +135,8 @@ function cfgInfo() {
 }
 
 function migrateState(st) {
+/* alpha-1227：老存档没有自动存档游标时从当前游戏日开始计算频次 */
+if (!Number.isFinite(Number(st.lastAutoSaveDay))) st.lastAutoSaveDay = Number(st.day) || 1;
 /* V1.4.15：重新推送蓝天立（每个存档仅重置一次）；清掉旧的蓝天立待复诊避免重复 */
 if (!st.flags || typeof st.flags !== 'object') st.flags = {};
 if (!st.flags.lantianliRepushV1415) {
@@ -1235,8 +1263,10 @@ const server = http.createServer(async (req, res) => {
     // 鱼峰区卫健委稽查：随机 5–20 天触发
     let audit = null;
     if (state.audit && state.day >= (state.audit.nextDay || 0)) audit = await runAudit(state);
+    let autoSaved = null;
+    try { autoSaved = maybeAutoSaveOnNewDay(); } catch (e) {}
     save();
-    return send(res, 200, { state, slots: n, src: made ? 'ai' : 'local', audit, noShows });
+    return send(res, 200, { state, slots: n, src: made ? 'ai' : 'local', audit, noShows, autoSaved });
   }
 
   if (p === '/api/prescribe') {
@@ -1898,51 +1928,76 @@ function introCostOfTest(name) {
     return send(res, 200, { ok: true, config: cfgInfo() });
   }
 
-  /* ---------------- 多存档槽位 ---------------- */
-  if (p === '/api/saves') {
-    const slots = [];
-    for (let i = 1; i <= SLOT_COUNT; i++) {
-      const s = readSlot(i);
-      slots.push({
-        slot: i, exists: !!s,
-        meta: s ? {
-          day: s.day, cash: s.cash, rep: s.rep, savedAt: s.savedAt || null,
-          px: (s.queue || []).filter((x) => !x.done).length, rx: s.totalRx || 0,
-        } : null,
-      });
+  /* ---------------- 存档（一档一文件 + 自动扫描识别 + 自动设置） ---------------- */
+  if (p === '/api/save/settings') {
+    if (req.method === 'GET') return send(res, 200, { settings: saveSettingsPayload() });
+    const b = await body(req);
+    const next = { ...autoSettingsInfo() };
+    if (b.days !== undefined) {
+      const d = Number(b.days);
+      if (!Number.isInteger(d) || d < 1 || d > 20) return send(res, 400, { error: '自动存档频次必须为 1~20 天的整数' });
+      next.days = d;
     }
-    return send(res, 200, { slots, current: { day: state.day, cash: state.cash, rep: state.rep } });
+    if (b.max !== undefined) {
+      const m = Number(b.max);
+      if (!Number.isInteger(m) || m < 6 || m > 20) return send(res, 400, { error: '自动存档上限必须为 6~20 个的整数' });
+      next.max = m;
+    }
+    if (b.configured === true) next.configured = true;
+    if (b.dir !== undefined) {
+      const raw = String(b.dir || '').trim();
+      if (raw === '') {
+        if (!IS_WEB_SESSION) delete config.saveDir;
+      } else {
+        if (IS_WEB_SESSION) return send(res, 400, { error: '网站版不能修改服务器存档位置' });
+        const nd = path.resolve(raw);
+        if (!saveMgr.testWritableDir(nd)) return send(res, 400, { error: '存档目录不可写：' + nd });
+        config.saveDir = nd;
+      }
+    }
+    config.autoSave = next;
+    try { saveMgr.pruneAuto(currentSaveRoot(), next.max); } catch (e) {}
+    persistConfig();
+    return send(res, 200, { ok: true, settings: saveSettingsPayload() });
   }
 
-  if (p === '/api/save/save') {
-    const { slot } = await body(req);
-    const n = Number(slot);
-    if (!(n >= 1 && n <= SLOT_COUNT)) return send(res, 400, { error: '槽位无效' });
-    const copy = JSON.parse(JSON.stringify(state));
-    copy.savedAt = Date.now();
-    writeJSON(slotPath(n), copy);
-    return send(res, 200, { ok: true, slot: n });
+  if (p === '/api/save/list') {
+    const root = currentSaveRoot();
+    try { saveMgr.migrateLegacySlots(root); } catch (e) {}
+    let files = [];
+    try { files = saveMgr.listSaveFiles(root); } catch (e) { return send(res, 400, { error: '读取存档目录失败：' + e.message }); }
+    return send(res, 200, { settings: saveSettingsPayload(), files, current: { day: state.day, cash: state.cash, rep: state.rep } });
+  }
+
+  if (p === '/api/save/manual') {
+    const b = await body(req);
+    const name = String(b.name || '').trim();
+    if (name.length > 200) return send(res, 400, { error: '存档名称过长（最多 200 字）' });
+    try {
+      const meta = saveMgr.writeManual(ensureSaveRoot(), state, name);
+      return send(res, 200, { ok: true, file: meta });
+    } catch (e) { return send(res, 400, { error: '保存失败：' + e.message }); }
   }
 
   if (p === '/api/save/load') {
-    const { slot } = await body(req);
-    const n = Number(slot);
-    if (!(n >= 1 && n <= SLOT_COUNT)) return send(res, 400, { error: '槽位无效' });
-    const s = readSlot(n);
-    if (!s) return send(res, 400, { error: '该槽位没有存档' });
+    const b = await body(req);
+    const rel = b.file || b.id;
+    const saved = saveMgr.readSave(currentSaveRoot(), rel);
+    if (!saved) return send(res, 400, { error: '找不到或无法识别该存档文件' });
     Object.keys(state).forEach((k) => delete state[k]);
-    Object.assign(state, s);
+    Object.assign(state, saved);
     migrateState(state);
     syncPidFromState(state);
+    delete state.saveName; delete state.saveKind;
     save();
     return send(res, 200, { state });
   }
 
   if (p === '/api/save/delete') {
-    const { slot } = await body(req);
-    const n = Number(slot);
-    if (!(n >= 1 && n <= SLOT_COUNT)) return send(res, 400, { error: '槽位无效' });
-    try { fs.unlinkSync(slotPath(n)); } catch (e) {}
+    const b = await body(req);
+    const rel = b.file || b.id;
+    if (!rel) return send(res, 400, { error: '缺少存档文件名' });
+    if (!saveMgr.deleteSave(currentSaveRoot(), rel)) return send(res, 400, { error: '无法删除该存档文件' });
     return send(res, 200, { ok: true });
   }
 

@@ -287,13 +287,20 @@ html.ln-mobile-blocked body > #ln-mobile-notice{display:block!important;max-widt
             <p class="hint" id="cfg-testkey-hint" style="color:#a35a00"></p>
           </fieldset>
           <fieldset>
-            <legend>存档槽位（多存档）</legend>
-            <p class="hint">保存会把当前进度写入槽位；读取会覆盖当前进度。共 6 个槽位。</p>
-            <div id="save-slots" class="savelist"></div>
+            <legend>自动存档与存档位置</legend>
+            <p class="hint">每 N 个游戏日自动保存一次；自动存档达到上限后滚动覆盖最旧的。手动存档数量不限，名称可自定义。</p>
+            <div class="form" style="padding:0">
+              <label>自动存档频次（天，1~20）<input id="auto-days" class="input" type="number" min="1" max="20" step="1" value="3"></label>
+              <label>自动存档上限（个，6~20）<input id="auto-max" class="input" type="number" min="6" max="20" step="1" value="6"></label>
+              <label>统一存档根目录<input id="save-dir" class="input" type="text" placeholder="留空使用默认"></label>
+            </div>
+            <div class="rx-foot" style="margin-top:8px"><span id="save-settings-status" class="hint" style="flex:1"></span><button id="save-settings-btn" class="btn primary">保存存档设置</button></div>
+            <p class="hint">手动存档与自动存档分别保存在该根目录的 manual/、auto/ 子目录（旧槽位自动迁入 manual/）。网站版不能修改服务器存档位置。</p>
           </fieldset>
           <fieldset>
-            <legend>存档</legend>
-            <p class="hint">存档位置：<code>%APPDATA%\LiuzhouNerves</code>（进度 save.json、API 配置 config.json、槽位 saves/）。覆盖游戏文件夹不会丢档；删除该目录后重启即为新档。</p>
+            <legend>存档与读取</legend>
+            <p class="hint">顶部菜单「文件 → 存档与读取…」会打开独立存档弹窗：自动扫描当前存档目录中的 .json 并识别有效存档；手动存档每份都是独立文件，数量不限、名称可自定义。</p>
+            <p class="hint">默认存档根目录：<code>%APPDATA%\LiuzhouNerves\saves</code>（当前进度 save.json、API 配置 config.json 在上一级）。覆盖游戏文件夹不会丢档；删除该目录后重启即为新档。</p>
             <p class="hint">重新运行启动向导、重新开档、完全重置已移至顶部菜单「文件」。</p>
           </fieldset>
         </div>

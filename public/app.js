@@ -253,54 +253,135 @@ function closeDialog(target) {
 }
 
 /* ---------------- 渲染 ---------------- */
-/* ---------------- 多存档槽位 ---------------- */
-let SAVES = null;
-async function refreshSaves() {
-  try { SAVES = await api('/saves'); renderSavesList(); } catch (e) {}
+/* ---------------- 存档（一档一文件 + 自动扫描识别 + 自动存档设置） ---------------- */
+let SAVE_SETTINGS = null;
+let SAVE_FILES = [];
+function saveEsc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m])); }
+function fmtSaveTime(t) { try { return t ? new Date(t).toLocaleString() : '—'; } catch (e) { return '—'; } }
+function defaultManualSaveName() {
+  const d = new Date(); const p = (n) => String(n).padStart(2, '0');
+  return `手动存档 第${S ? S.day : 1}天 ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
-function renderSavesList() {
-  const box = $('#save-slots');
-  if (!box) return;
-  const slots = (SAVES && SAVES.slots) || [];
-  box.innerHTML = slots.map((s) => {
-    const meta = s.exists
-      ? `第 ${s.meta.day} 天 · ${Number(s.meta.cash).toFixed(2)} cyen · 声望 ${s.meta.rep} · ${s.meta.rx} 张处方` +
-        (s.meta.savedAt ? ` · ${new Date(s.meta.savedAt).toLocaleString()}` : '')
-      : '空槽位';
-    return `<div class="saverow"><span class="savename">槽位 ${s.slot}</span>
-      <span class="savemeta">${meta}</span>
-      <span class="savebtns">
-        <button class="btn savBtn" data-act="save" data-slot="${s.slot}">保存</button>
-        ${s.exists ? `<button class="btn savBtn" data-act="load" data-slot="${s.slot}">读取</button>
-        <button class="btn savBtn" data-act="del" data-slot="${s.slot}">删除</button>` : ''}
-      </span></div>`;
-  }).join('') || '<div class="hint">加载中…</div>';
+async function loadSaveSettings() {
+  try { const r = await api('/save/settings'); SAVE_SETTINGS = r.settings; } catch (e) {}
+  renderSaveSettings();
+}
+function renderSaveSettings() {
+  const s = SAVE_SETTINGS; if (!s) return;
+  const fd = $('#auto-days'), fm = $('#auto-max'), dir = $('#save-dir');
+  if (fd && document.activeElement !== fd) fd.value = s.auto.days;
+  if (fm && document.activeElement !== fm) fm.value = s.auto.max;
+  if (dir && document.activeElement !== dir) {
+    dir.value = s.customDir || '';
+    dir.placeholder = '留空使用默认：' + s.defaultDir;
+    dir.disabled = !s.canChangeDir;
+  }
+  const st = $('#save-settings-status');
+  if (st) st.textContent = s.canChangeDir ? `当前存档位置：${s.dir}` : `网站版存档位置固定：${s.dir}`;
+}
+async function saveSaveSettings() {
+  const fd = $('#auto-days'), fm = $('#auto-max'), dir = $('#save-dir');
+  const days = Number(fd && fd.value), max = Number(fm && fm.value);
+  if (!Number.isInteger(days) || days < 1 || days > 20) return toast('自动存档频次必须是 1~20 的整数', true);
+  if (!Number.isInteger(max) || max < 6 || max > 20) return toast('自动存档上限必须是 6~20 的整数', true);
+  const payload = { days, max };
+  if (SAVE_SETTINGS && SAVE_SETTINGS.canChangeDir && dir) payload.dir = dir.value.trim();
+  try {
+    const r = await api('/save/settings', payload);
+    SAVE_SETTINGS = r.settings; renderSaveSettings();
+    toast('存档设置已保存');
+  } catch (e) { toast(e.message, true); }
+}
+async function promptAutoSaveSetup() {
+  if (!SAVE_SETTINGS || SAVE_SETTINGS.auto.configured) return;
+  const a = SAVE_SETTINGS.auto;
+  const c = openDialog('自动存档设置', `
+    <div class="sec"><p style="line-height:1.8">首次使用（或从旧版本更新后）请设置自动存档：每经过 N 个游戏日自动保存一次，超过上限时滚动覆盖最旧的自动存档。手动存档数量不限。</p></div>
+    <div class="form" style="padding:0">
+      <label>自动存档频次（每 N 个游戏日，1~20）<input id="as-days" class="input" type="number" min="1" max="20" step="1" value="${a.days}"></label>
+      <label>自动存档上限（保留最近 N 个，6~20）<input id="as-max" class="input" type="number" min="6" max="20" step="1" value="${a.max}"></label>
+    </div>
+    <div class="rx-foot" style="margin-top:8px"><span class="hint" style="flex:1">之后可在「设置 → 自动存档与存档位置」中修改。</span>
+      <button id="as-later" class="btn">稍后再说</button><button id="as-save" class="btn primary">保存并启用自动存档</button></div>`);
+  c.querySelector('#as-later').onclick = () => closeDialog(c.closest('.dialog'));
+  c.querySelector('#as-save').onclick = async () => {
+    const days = Number(c.querySelector('#as-days').value), max = Number(c.querySelector('#as-max').value);
+    if (!Number.isInteger(days) || days < 1 || days > 20) return toast('自动存档频次必须是 1~20 的整数', true);
+    if (!Number.isInteger(max) || max < 6 || max > 20) return toast('自动存档上限必须是 6~20 的整数', true);
+    try {
+      const r = await api('/save/settings', { days, max, configured: true });
+      SAVE_SETTINGS = r.settings; renderSaveSettings();
+      closeDialog(c.closest('.dialog'));
+      toast('已启用自动存档');
+    } catch (e) { toast(e.message, true); }
+  };
+}
+async function refreshSaveFiles(dlg) {
+  let r;
+  try { r = await api('/save/list'); } catch (e) { toast(e.message, true); return; }
+  SAVE_SETTINGS = r.settings || SAVE_SETTINGS; SAVE_FILES = r.files || [];
+  const rootEl = dlg.querySelector('#save-dir-view'); if (rootEl) rootEl.textContent = (r.settings && r.settings.dir) || '';
+  const box = dlg.querySelector('#save-files'); if (!box) return;
+  if (!SAVE_FILES.length) { box.innerHTML = '<div class="hint">存档目录里还没有可识别的存档文件。</div>'; return; }
+  const kindLabel = { auto: '自动存档', manual: '手动存档', legacy: '旧槽位', file: '存档文件' };
+  box.innerHTML = SAVE_FILES.map((f) => {
+    const meta = `${kindLabel[f.kind] || '存档文件'} · 第 ${f.day} 天 · ${Number(f.cash).toFixed(2)} cyen · 声望 ${f.rep} · ${f.rx} 张处方 · ${fmtSaveTime(f.savedAt)}`;
+    return `<div class="saverow"><span class="savename">${saveEsc(f.name)}</span>
+      <span class="savemeta">${saveEsc(meta)}</span>
+      <span class="savebtns"><button class="btn savBtn" data-act="load" data-file="${saveEsc(f.file)}">读取</button>
+      <button class="btn savBtn" data-act="del" data-file="${saveEsc(f.file)}">删除</button></span></div>`;
+  }).join('');
   box.querySelectorAll('.savBtn').forEach((b) => {
-    b.onclick = () => {
-      const n = Number(b.dataset.slot);
-      if (b.dataset.act === 'save') saveSlot(n);
-      else if (b.dataset.act === 'load') loadSlot(n);
-      else delSlot(n);
+    b.onclick = async () => {
+      const file = b.dataset.file;
+      const f = SAVE_FILES.find((x) => x.file === file);
+      const label = f ? f.name : file;
+      if (b.dataset.act === 'load') {
+        if (!(await uiConfirm('读取存档', `读取「${label}」？当前未保存的进度会被覆盖。`))) return;
+        try {
+          const rr = await api('/save/load', { file });
+          S = rr.state; closeDialog(dlg.closest('.dialog')); localStorage.removeItem('ln_boot'); render();
+          toast(`已读取存档：${label}（第 ${S.day} 天）`);
+        } catch (e) { toast(e.message, true); }
+      } else {
+        if (!(await uiConfirm('删除存档', `删除存档「${label}」？此操作不可恢复。`))) return;
+        try { await api('/save/delete', { file }); toast('已删除存档'); await refreshSaveFiles(dlg); }
+        catch (e) { toast(e.message, true); }
+      }
     };
   });
 }
-async function saveSlot(n) {
-  try { await api('/save/save', { slot: n }); toast(`已保存到槽位 ${n}`); refreshSaves(); } catch (e) { toast(e.message, true); }
-}
-async function loadSlot(n) {
-  if (!(await uiConfirm('读取存档', `读取槽位 ${n}？当前未保存的进度会被覆盖。`))) return;
-  try {
-    const r = await api('/save/load', { slot: n });
-    S = r.state; localStorage.removeItem('ln_boot'); render();
-    toast(`已读取槽位 ${n}（第 ${S.day} 天）`);
-  } catch (e) { toast(e.message, true); }
-}
-async function delSlot(n) {
-  if (!(await uiConfirm('删除存档', `删除槽位 ${n} 的存档？`))) return;
-  try { await api('/save/delete', { slot: n }); toast('已删除'); refreshSaves(); } catch (e) { toast(e.message, true); }
+async function openSaveDialog() {
+  await loadSaveSettings();
+  const a = (SAVE_SETTINGS && SAVE_SETTINGS.auto) || { days: 3, max: 6 };
+  const dlg = openDialog('存档与读取', `
+    <div class="sec"><p class="hint" style="margin:0">自动存档：每 ${a.days} 个游戏日一次，最多保留 ${a.max} 个（满了滚动覆盖最旧的）。手动存档数量不限，每份都是独立 .json 文件。</p></div>
+    <div class="sec">
+      <div class="rx-foot" style="margin:0 0 8px"><input id="manual-save-name" class="input" style="flex:1;min-width:0" maxlength="200" placeholder="手动存档名称">
+        <button id="manual-save-btn" class="btn primary">保存新存档</button></div>
+      <p class="hint">默认名称已生成，可以改成任意名称；同名会另存为新文件，不会覆盖。</p>
+    </div>
+    <div class="sec">
+      <p class="hint">存档位置：<code id="save-dir-view"></code> <button id="save-settings-link" class="btn">更改位置/自动存档设置</button></p>
+      <div class="rx-foot" style="margin:0 0 6px"><button id="save-refresh" class="btn">刷新列表</button></div>
+      <div id="save-files" class="savelist">正在扫描存档文件…</div>
+    </div>`);
+  const input = dlg.querySelector('#manual-save-name'); input.value = defaultManualSaveName();
+  dlg.querySelector('#manual-save-btn').onclick = async () => {
+    const name = input.value.trim();
+    try {
+      const r = await api('/save/manual', { name });
+      toast(`已保存手动存档：${r.file.name}`);
+      input.value = defaultManualSaveName();
+      await refreshSaveFiles(dlg);
+    } catch (e) { toast(e.message, true); }
+  };
+  dlg.querySelector('#save-refresh').onclick = () => refreshSaveFiles(dlg);
+  dlg.querySelector('#save-settings-link').onclick = () => { closeDialog(dlg.closest('.dialog')); goTab('settings'); };
+  await refreshSaveFiles(dlg);
 }
 
-function render() { renderHud(); renderPatients(); renderDrugs(); renderFollow(); renderScales(); renderTests(); renderAudits(); renderRxLog(); renderStats(); renderLog(); renderConfig(); renderSavesList(); refreshOpenRxWidgets(); }
+function render() { renderHud(); renderPatients(); renderDrugs(); renderFollow(); renderScales(); renderTests(); renderAudits(); renderRxLog(); renderStats(); renderLog(); renderConfig(); refreshOpenRxWidgets(); }
 
 /* 药品/处置引进或采购后，已打开的患者处方窗口要同步出现新项目（不重置已填剂量/频次等） */
 function refreshOpenRxWidgets() {
@@ -1400,7 +1481,7 @@ async function newDay() {
     const r = await api('/newday');
     S = r.state; render();
     ld.close();
-    toast(`第 ${S.day} 天：${S.queue.length} 位患者${r.src === 'ai' ? '（AI 生成病例）' : ''}`);
+    toast(`第 ${S.day} 天：${S.queue.length} 位患者${r.src === 'ai' ? '（AI 生成病例）' : ''}${r.autoSaved ? ' · 已自动存档' : ''}`);
     if (r.audit) showAudit(r.audit);
     if (Array.isArray(r.noShows) && r.noShows.length) showNoShows(r.noShows);
     maybeShowRevoked();
@@ -1846,13 +1927,15 @@ async function boot() {
   rotateBg(true);
   setInterval(() => rotateBg(false), 9000);
   render(); status('就绪');
-  refreshSaves();
+  loadSaveSettings();
+  const _saveSetBtn = $('#save-settings-btn'); if (_saveSetBtn) _saveSetBtn.onclick = saveSaveSettings;
   setTimeout(() => maybeShowRevoked(), 500);
   // 启动流程：先解锁加密 Key → 明文 Key 提示设主密码 → 无 Key 显示向导
   if (CFG && CFG.locked) showUnlockDialog();
   else if (CFG && CFG.plainKey) showSetMasterDialog();
   else if (!CFG || !CFG.hasKey) showWelcome();
   setTimeout(autoCheckUpdate, 900);
+  setTimeout(async () => { await loadSaveSettings(); promptAutoSaveSetup(); }, 1200);
 }
 function showUnlockDialog() {
   const c = openDialog('解锁 API Key', `
@@ -2134,7 +2217,7 @@ Object.entries(MENU_MAP).forEach(([mid, did]) => {
 });
 document.addEventListener('click', (e) => { if (!e.target.closest('.menubar')) hideMenus(); });
 $('#m-newday').onclick = () => { hideMenus(); newDay(); };
-$('#m-saves').onclick = () => { hideMenus(); goTab('settings'); };
+$('#m-saves').onclick = () => { hideMenus(); openSaveDialog(); };
 $('#m-refresh').onclick = () => { hideMenus(); location.reload(); };
 $('#m-close-all').onclick = () => { hideMenus(); dlgStack.slice().forEach((d) => closeDialog(d)); toast('已关闭所有弹窗'); };
 $('#m-reset-layout').onclick = () => { hideMenus(); Object.keys(localStorage).filter((k) => /^lc_/.test(k)).forEach((k) => localStorage.removeItem(k)); location.reload(); };

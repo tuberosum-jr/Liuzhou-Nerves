@@ -7,7 +7,7 @@
 - 语言：中文（简体）
 - 平台：Windows（`start.bat`）；任何装有 Node.js 18+ 的系统可手动运行
 - 依赖：零 npm 依赖（仅 Node.js 内置模块 + 浏览器）
-- 当前版本：**V1.4.16-alpha-1427（Cryo Pump）**
+- 当前版本：**V1.4.17-alpha1227（Roller Pump）**
 
 > ⚠️ 本游戏为虚构模拟内容，**不构成任何医疗建议**。游戏中的药物剂量、评分、稽查与处罚均为游戏机制，请勿据此用药或处理真实事务。
 
@@ -116,7 +116,7 @@ Windows 也可直接双击 `make-testkey.bat`，按提示输入 API Key、前缀
 ```
 liuzhou-nerves/
 ├─ server.js              # 后端入口（状态、药品库、病例、评分、稽查等路由与逻辑）
-├─ lib/                   # 解耦模块：drugs(药品目录)/cases(病例模板)/defaults(默认状态)/billing(计费)/audit(稽查)/llm(客户端)/key-vault/testkey/jsonfile/util/revisit
+├─ lib/                   # 解耦模块：drugs(药品目录)/cases(病例模板)/defaults(默认状态)/billing(计费)/audit(稽查)/llm(客户端)/key-vault/testkey/jsonfile/util/revisit/save-manager
 ├─ start.bat / start.ps1  # Windows 启动脚本
 ├─ reset.bat              # 清理存档（调用 /api/reset 或删除存档文件）
 ├─ make-testkey.js/.bat   # 生成测试密钥
